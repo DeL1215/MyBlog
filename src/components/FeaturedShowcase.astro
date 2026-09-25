@@ -31,7 +31,7 @@ const { items } = Astro.props;
                 <img src={withBase(item.cover)} alt={item.coverAlt ?? ''} width="640" height="440" loading={index === 0 ? 'eager' : 'lazy'} decoding="async" />
               ) : (
                 <div class="default-cover" data-category={item.category} aria-hidden="true">
-                  <span class="cover-code">{item.category === 'technical' ? 'SIG' : 'ART'}—0{index + 1}</span>
+                  <span class="cover-code">{item.category === 'technical' ? 'SIG' : 'ART'}-0{index + 1}</span>
                   <span class="cover-orbit"></span>
                   <span class="cover-line line-a"></span>
                   <span class="cover-line line-b"></span>

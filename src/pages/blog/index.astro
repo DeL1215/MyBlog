@@ -4,45 +4,103 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import ArrowIcon from '../../components/ArrowIcon.astro';
 import { withBase } from '../../utils/paths';
 import { siteConfig } from '../../config/site';
-import EditorialVisual from '../../components/EditorialVisual.astro';
 
 const posts = (await getCollection('posts', ({ data }) => !data.draft)).sort((a, b) => b.data.publishedAt.valueOf() - a.data.publishedAt.valueOf());
+const [featured, ...rest] = posts;
 const formatDate = (date: Date) => new Intl.DateTimeFormat('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 ---
-<BaseLayout title={`文章｜${siteConfig.blogTitle}`} description={`${siteConfig.nickname}的製作紀錄與個人想法。`}>
-  <section class="page-masthead page-masthead--blog">
-    <div class="page-masthead__inner shell"><div><h1 class="page-title">文章</h1><p class="page-masthead__intro">記錄製作過程，也留下一些當下的想法。</p></div><EditorialVisual variant="blog" /></div>
-  </section>
-  <section class="blog-index shell">
-    <div class="post-list">
-      {posts.map((post) => (
-        <a href={withBase(`/blog/${post.id}/`)}>
-          <span class="sample">{post.data.sample ? '內容範例' : '文章'}</span>
-          <time datetime={post.data.publishedAt.toISOString()}>{formatDate(post.data.publishedAt)}</time>
-          <div><h2>{post.data.title}</h2><p>{post.data.description}</p><ul>{post.data.tags.map((tag) => <li>{tag}</li>)}</ul></div>
-          <span class="arrow" aria-hidden="true"><ArrowIcon /></span>
-        </a>
-      ))}
-      {posts.length === 0 && <p class="empty">目前尚未公開文章。</p>}
+
+<BaseLayout title={`文章｜${siteConfig.blogTitle}`} description={`${siteConfig.nickname}的製作紀錄與個人想法。`} image="/images/blog-desk-v3.webp">
+  <section class="journal-hero">
+    <div class="journal-hero__copy">
+      <p class="eyebrow">NOTES / PROCESS / THOUGHTS</p>
+      <h1>文章</h1>
+      <p class="intro">記錄製作過程，也留下一些當下的想法。這裡不是整理好的答案，而是思考留下的鉛筆痕跡。</p>
+      <span class="issue">ISSUE 001<br />TAIPEI, TW</span>
     </div>
+    <figure>
+      <img src={withBase('/images/blog-desk-v3.webp')} alt="筆記本、紙張與幾何色塊構成的上下分區拼貼" width="1086" height="1448" loading="eager" fetchpriority="high" />
+      <figcaption>FIELD NOTES<br />AND SMALL EXPERIMENTS</figcaption>
+    </figure>
   </section>
+
+  <main class="journal shell">
+    {featured ? (
+      <article class="feature-story">
+        <div class="feature-story__index">01</div>
+        <div class="feature-story__body">
+          <p class="story-kind">{featured.data.sample ? '內容範例' : '最新文章'} / {formatDate(featured.data.publishedAt)}</p>
+          <h2><a href={withBase(`/blog/${featured.id}/`)}>{featured.data.title}</a></h2>
+          <p>{featured.data.description}</p>
+          <ul>{featured.data.tags.map((tag) => <li>{tag}</li>)}</ul>
+          <a class="read-link" href={withBase(`/blog/${featured.id}/`)}>閱讀全文 <ArrowIcon /></a>
+        </div>
+        <a class="feature-story__image" href={withBase(`/blog/${featured.id}/`)} aria-label={`閱讀 ${featured.data.title}`}>
+          <img src={withBase(featured.data.cover ?? '/images/blog-desk-v3.webp')} alt={featured.data.coverAlt ?? ''} loading="lazy" decoding="async" />
+        </a>
+      </article>
+    ) : <p class="empty">目前尚未公開文章。</p>}
+
+    {rest.length > 0 && (
+      <section class="story-list" aria-labelledby="more-stories">
+        <div class="section-label"><span>ARCHIVE</span><h2 id="more-stories">更多文章</h2></div>
+        {rest.map((post, index) => (
+          <a class="story-row" href={withBase(`/blog/${post.id}/`)}>
+            <span>{String(index + 2).padStart(2, '0')}</span>
+            <time datetime={post.data.publishedAt.toISOString()}>{formatDate(post.data.publishedAt)}</time>
+            <div><h3>{post.data.title}</h3><p>{post.data.description}</p></div>
+            <ArrowIcon />
+          </a>
+        ))}
+      </section>
+    )}
+
+    <aside class="visual-note">
+      <div class="visual-note__image"><img src={withBase('/images/achievements-archive-v3.webp')} alt="由版畫工具、紙張與網點構成的上下分區拼貼" loading="lazy" decoding="async" /></div>
+      <div class="visual-note__copy"><span>VISUAL NOTE 001</span><h2>工作桌的一隅</h2><p>零件、紙張、筆觸和還沒收好的線。它們不是文章，卻是每一篇文章開始以前的現場。</p></div>
+    </aside>
+  </main>
 </BaseLayout>
+
 <style>
-  .blog-index { position: relative; overflow: clip; padding-block: clamp(70px, 9vw, 130px); }
-  .blog-index::before { position: absolute; z-index: -1; inset: 8% -12% 18% 46%; content: ''; background: radial-gradient(circle, rgb(180 63 39 / .09), transparent 68%); }
-  .post-list { border-top: 2px solid var(--ink); }
-  .post-list > a { display: grid; grid-template-columns: 110px 140px 1fr 30px; gap: 28px; align-items: start; color: var(--ink); border-bottom: 1px solid var(--rule); padding: 38px 16px; text-decoration: none; transition: background var(--motion); }
-  .post-list > a:hover { background: rgb(113 139 152 / .13); }
-  .post-list > a > div { transition: transform var(--motion); }
-  .post-list > a:hover > div { transform: translateX(8px); }
-  .sample, time { color: var(--rust-dark); font: 600 .78rem var(--font-ui); letter-spacing: .02em; }
-  time { color: var(--muted); }
-  h2 { margin: -8px 0 8px; font: 800 clamp(1.8rem, 3vw, 3.1rem)/1.25 var(--font-display); letter-spacing: -.035em; transition: color var(--motion); }
-  a:hover h2 { color: var(--rust-dark); }
-  .post-list p { max-width: 670px; margin: 0; color: var(--muted); }
-  ul { display: flex; flex-wrap: wrap; gap: 10px 20px; list-style: none; margin: 18px 0 0; padding: 0; color: var(--muted); font: 600 .78rem var(--font-ui); }
-  .arrow { color: var(--rust-dark); transition: transform var(--motion); }
-  a:hover .arrow { transform: translate(3px, -3px); }
-  .empty { margin: 0; padding: 32px 0; border-bottom: 1px solid var(--rule); color: var(--muted); }
-  @media (max-width: 700px) { .post-list > a { grid-template-columns: 84px 1fr 24px; gap: 14px; } time { grid-column: 2; } .post-list > a > div { grid-column: 2; } .arrow { grid-column: 3; grid-row: 1; } }
+  .journal-hero { display: grid; grid-template-columns: minmax(310px, .8fr) minmax(440px, .62fr); gap: clamp(40px, 6vw, 90px); min-height: min(900px, 92vh); padding-inline: max(24px, calc((100% - 1420px) / 2)); border-bottom: 1px solid var(--ink); background: #eee9df; }
+  .journal-hero__copy { position: relative; display: flex; flex-direction: column; justify-content: center; padding: clamp(60px, 8vw, 120px) 0; }
+  .eyebrow, .issue, figcaption, .story-kind, .section-label span, .visual-note__copy > span { font: 700 .72rem/1.45 var(--font-ui); letter-spacing: .12em; }
+  .eyebrow { margin: 0 0 28px; color: var(--cobalt); }
+  h1 { margin: 0; font: 900 clamp(5rem, 11vw, 10.5rem)/.8 var(--font-display); letter-spacing: -.085em; }
+  .intro { max-width: 480px; margin: 50px 0 0; color: var(--ink-soft); font-size: clamp(1.05rem, 1.5vw, 1.3rem); line-height: 1.85; }
+  .issue { margin-top: 46px; color: var(--muted); }
+  figure { position: relative; align-self: center; height: min(82vh, 820px); margin: 0; overflow: hidden; background: transparent; }
+  figure img { width: 100%; height: 100%; object-fit: contain; filter: saturate(.92) contrast(1.04) drop-shadow(0 22px 30px rgb(20 19 17 / .12)); }
+  figcaption { position: absolute; right: 24px; bottom: 24px; padding: 12px 14px; color: var(--chalk); background: var(--ink); }
+  .journal { padding-block: clamp(80px, 10vw, 150px); }
+  .feature-story { display: grid; grid-template-columns: 80px minmax(300px, .9fr) minmax(420px, 1.1fr); gap: clamp(28px, 5vw, 78px); align-items: start; padding-bottom: clamp(80px, 10vw, 150px); }
+  .feature-story__index { color: var(--rust-dark); font: 800 2.2rem var(--font-display); }
+  .story-kind { margin: 4px 0 28px; color: var(--muted); }
+  .feature-story h2 { max-width: 650px; margin: 0; font: 850 clamp(2.8rem, 5.5vw, 5.6rem)/1.04 var(--font-display); letter-spacing: -.055em; }
+  .feature-story h2 a { color: inherit; text-decoration: none; }
+  .feature-story__body > p:not(.story-kind) { max-width: 590px; margin: 28px 0 0; color: var(--muted); font-size: 1.08rem; line-height: 1.8; }
+  .feature-story ul { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; margin: 26px 0 0; padding: 0; }
+  .feature-story li { border: 1px solid var(--rule); padding: 7px 10px; font: 650 .72rem var(--font-ui); }
+  .read-link { display: inline-flex; gap: 12px; align-items: center; margin-top: 40px; color: var(--rust-dark); font: 700 .82rem var(--font-ui); text-decoration: none; }
+  .read-link :global(svg), .story-row > :global(svg) { width: 18px; }
+  .feature-story__image { display: block; min-height: 530px; overflow: hidden; background: #e8e2d7; }
+  .feature-story__image img { width: 100%; height: 100%; min-height: 530px; object-fit: contain; transition: transform .5s ease; }
+  .feature-story__image:hover img { transform: scale(1.025); }
+  .story-list { border-top: 2px solid var(--ink); margin-bottom: clamp(90px, 11vw, 160px); }
+  .section-label { display: flex; justify-content: space-between; align-items: baseline; padding: 22px 0 36px; }
+  .section-label h2 { margin: 0; font: 800 clamp(2rem, 4vw, 4rem) var(--font-display); }
+  .story-row { display: grid; grid-template-columns: 60px 140px 1fr 24px; gap: 24px; padding: 34px 8px; color: var(--ink); border-top: 1px solid var(--rule); text-decoration: none; }
+  .story-row h3 { margin: 0 0 8px; font: 780 1.7rem var(--font-display); }
+  .story-row p { margin: 0; color: var(--muted); }
+  .visual-note { display: grid; grid-template-columns: minmax(480px, 1.25fr) minmax(280px, .75fr); min-height: 560px; color: var(--chalk); background: var(--ink); }
+  .visual-note__image { min-height: 500px; overflow: hidden; }
+  .visual-note__image img { width: 100%; height: 100%; object-fit: cover; mix-blend-mode: luminosity; opacity: .88; }
+  .visual-note__copy { display: flex; flex-direction: column; justify-content: end; padding: clamp(38px, 6vw, 84px); }
+  .visual-note__copy > span { color: #ff745f; }
+  .visual-note h2 { margin: 18px 0 26px; font: 800 clamp(2.6rem, 5vw, 5rem)/1 var(--font-display); letter-spacing: -.05em; }
+  .visual-note p { margin: 0; color: rgb(242 239 230 / .72); line-height: 1.8; }
+  .empty { border-block: 2px solid var(--ink); padding: 34px 0; color: var(--muted); }
+  @media (max-width: 900px) { .journal-hero, .feature-story, .visual-note { grid-template-columns: 1fr; } .journal-hero { min-height: 0; padding-block: 52px; } .journal-hero__copy { min-height: 440px; } figure { height: auto; min-height: 0; } figure img { height: auto; } .feature-story__index { display: none; } .feature-story__image { grid-row: 1; min-height: 420px; } .feature-story__image img { min-height: 420px; } .visual-note__copy { min-height: 380px; } }
+  @media (max-width: 600px) { .journal-hero { padding: 44px 16px 56px; } .journal-hero__copy { min-height: 400px; padding: 0; } .journal { width: min(calc(100% - 32px), 1420px); } .feature-story { gap: 30px; } .feature-story__image, .feature-story__image img { min-height: 330px; } .story-row { grid-template-columns: 42px 1fr 20px; } .story-row time { grid-column: 2; } .story-row div { grid-column: 2; } .story-row > :global(svg) { grid-column: 3; grid-row: 1; } .visual-note__image { min-height: 360px; } }
 </style>

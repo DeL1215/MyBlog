@@ -1,73 +1,159 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Avatar from '../components/Avatar.astro';
+import ArrowIcon from '../components/ArrowIcon.astro';
 import { siteConfig } from '../config/site';
-import EditorialVisual from '../components/EditorialVisual.astro';
+import { withBase } from '../utils/paths';
 ---
 
-<BaseLayout title={`關於我｜${siteConfig.blogTitle}`} description={`${siteConfig.nickname}專攻嵌入式系統開發與 AI 應用，並持續累積藝術創作經驗。`}>
-  <section class="page-masthead page-masthead--about">
-    <div class="page-masthead__inner shell"><div><h1 class="page-title">關於我</h1><p class="page-masthead__intro">一些關於我的學習、興趣與日常。</p></div><EditorialVisual variant="about" /></div>
-  </section>
-  <section class="about-page shell">
-    <div class="intro">
-      <div class="portrait">
-        <Avatar />
-        <span class="orbit orbit-a" aria-hidden="true"></span>
-        <span class="orbit orbit-b" aria-hidden="true"></span>
-        <span class="burst" aria-hidden="true"></span>
-      </div>
-      <div class="intro-copy">
-        <h2>{siteConfig.nickname}</h2>
-        <p class="lead">我是 {siteConfig.nickname}，目前就讀於台灣科技大學電子工程系。專攻嵌入式系統開發與 AI 應用，也持續投入藝術創作。</p>
-        <div class="about-topic">
-          <h3>技術與學習</h3>
-          <p>曾參與全國技能競賽商務軟體設計職類，也累積了資料庫與軟體設計方面的經驗。我喜歡把想法做成能實際運作的作品，並從過程中整理問題與學到的事。</p>
-        </div>
-        <div class="about-topic">
-          <h3>藝術與日常</h3>
-          <p>我曾在畫室學習多年，那段經驗深深影響了我的美感與藝術觀念，也讓我在製作作品時，除了功能，同樣在意視覺與表達方式。平時我喜歡看劇、玩遊戲，也會做一些自己感興趣的小作品。</p>
-        </div>
-      </div>
+<BaseLayout title={`關於我｜${siteConfig.blogTitle}`} description={`${siteConfig.nickname}專攻嵌入式系統開發與 AI 應用，並持續累積藝術創作經驗。`} image="/images/about-worktable-v3.webp">
+  <section class="about-hero" aria-labelledby="about-title">
+    <img src={withBase('/images/about-worktable-v3.webp')} alt="書桌原景與繪圖工具構成的上下分區幾何拼貼" width="1086" height="1448" loading="eager" fetchpriority="high" />
+    <div class="about-hero__copy shell">
+      <h1 id="about-title">關於我</h1>
+      <p>在技術與藝術之間，持續尋找讓生活更有趣的可能。</p>
     </div>
-    <div class="details">
-      <h2>學習經歷</h2>
-      <dl>
-        <div><dt>目前</dt><dd>國立台灣科技大學<br />電子工程系</dd></div>
-        <div><dt>畢業</dt><dd>臺北市立大安高級工業職業學校<br />資訊科</dd></div>
-        <div><dt>聯絡</dt><dd><a href={`mailto:${siteConfig.email}`}>{siteConfig.email}</a></dd></div>
-        <div><dt>GitHub</dt><dd><a href={siteConfig.github} target="_blank" rel="noreferrer">github.com/DeL1215</a></dd></div>
-      </dl>
+    <div class="about-hero__note" aria-hidden="true">TECH<br />ART<br />DRAMA<br />GAMES<br />AND MORE</div>
+  </section>
+
+  <section class="profile shell" aria-labelledby="profile-title">
+    <div class="profile-identity">
+      <div class="avatar-frame"><Avatar size="large" /></div>
+      <p aria-hidden="true">ONLINE<br />AS<br />勞什</p>
+    </div>
+    <div class="profile-copy">
+      <h2 id="profile-title">你好，我是勞什</h2>
+      <p class="lead">這裡是我的個人空間。我喜歡在技術與創作之間探索，關注真實世界與數位世界如何彼此影響，並嘗試用自己的方式記錄、學習與實踐。</p>
+      <p>我目前就讀於國立台灣科技大學電子工程系，畢業於臺北市立大安高工資訊科。平時關注嵌入式系統、AI 應用與藝術創作，也喜歡看劇和玩遊戲。</p>
+    </div>
+    <div class="profile-ascii" aria-hidden="true">CURIOUS<br />BUILDING<br />EXPLORING<br />ALWAYS A<br />WORK IN PROGRESS</div>
+  </section>
+
+  <section class="interests shell" aria-label="興趣與方向">
+    <article class="interest interest--technical">
+      <div class="interest-image"><img src={withBase('/images/achievements-archive-v3.webp')} alt="版畫工具、紙張與網點構成的上下分區拼貼" loading="lazy" decoding="async" /></div>
+      <div class="interest-copy">
+        <h2>技術，連接真實與想像</h2>
+        <p>我對嵌入式系統與 AI 應用特別感興趣。從硬體到軟體，從實作到應用，我喜歡動手嘗試，也關注這些技術如何在日常生活中發揮作用。</p>
+        <p class="interest-note">硬體與軟體在實作裡相遇。</p>
+      </div>
+    </article>
+    <article class="interest interest--artistic">
+      <div class="interest-image"><img src={withBase('/images/blog-desk-v3.webp')} alt="筆記本、紙張與文具構成的上下分區拼貼" loading="lazy" decoding="async" /></div>
+      <div class="interest-copy">
+        <h2>創作，拓展生活的維度</h2>
+        <p>我曾在畫室學習多年，那段經驗影響了我的美感與藝術觀念。除了技術，我也熟悉藝術創作、戲劇與遊戲，這些興趣讓我從不同角度觀察世界。</p>
+        <p class="interest-note">理性以外，也保有感性的想像。</p>
+      </div>
+    </article>
+  </section>
+
+  <section class="education shell" aria-labelledby="education-title">
+    <header>
+      <h2 id="education-title">求學經歷</h2>
+      <p>兩個不同階段，持續延伸的學習道路。</p>
+    </header>
+    <ol>
+      <li><span>目前就讀</span><strong>國立台灣科技大學<br />電子工程系</strong></li>
+      <li><span>畢業</span><strong>臺北市立大安高工<br />資訊科</strong></li>
+    </ol>
+    <div class="education-image" aria-hidden="true"><img src={withBase('/images/about-worktable-v3.webp')} alt="" loading="lazy" decoding="async" /></div>
+  </section>
+
+  <section class="contact-strip" aria-labelledby="contact-title">
+    <div class="shell">
+      <h2 id="contact-title">聯絡方式</h2>
+      <p>如果你想交流、討論，或只是單純打個招呼，歡迎透過以下方式聯繫我。</p>
+      <div class="contact-links">
+        <a href={`mailto:${siteConfig.email}`}><span>Email</span>{siteConfig.email}<ArrowIcon size={18} /></a>
+        <a href={siteConfig.github} target="_blank" rel="noreferrer"><span>GitHub</span>github.com/DeL1215<ArrowIcon size={18} /></a>
+      </div>
     </div>
   </section>
 </BaseLayout>
 
 <style>
-  .about-page { position: relative; padding-block: clamp(80px, 10vw, 140px) clamp(110px, 14vw, 190px); }
-  .about-page::before { position: absolute; z-index: -1; inset: 6% 42% 42% -12%; content: ''; background: radial-gradient(circle, rgb(23 56 196 / .08), transparent 70%); }
-  .intro { display: grid; grid-template-columns: minmax(340px, .9fr) minmax(0, 1.1fr); gap: clamp(64px, 10vw, 150px); align-items: center; padding-bottom: clamp(90px, 12vw, 160px); }
-  .portrait { position: relative; min-height: 480px; display: grid; place-items: center; }
-  .orbit { position: absolute; z-index: -1; border: 1px solid rgb(23 24 29 / .35); border-radius: 50%; }
-  .orbit-a { width: 90%; aspect-ratio: 1.65; transform: rotate(-18deg); }
-  .orbit-b { width: 72%; aspect-ratio: 1.2; border-color: var(--cobalt); transform: rotate(23deg); }
-  .burst { position: absolute; z-index: -1; right: 2%; top: 4%; width: 120px; aspect-ratio: 1; background: var(--cobalt); clip-path: polygon(50% 0, 59% 38%, 82% 8%, 70% 43%, 100% 33%, 73% 51%, 100% 69%, 65% 61%, 70% 100%, 53% 65%, 39% 100%, 40% 62%, 7% 82%, 33% 53%, 0 46%, 38% 45%); }
-  .intro-copy h2 { margin: 0 0 28px; color: var(--cobalt-dark); font: 700 clamp(3rem, 6vw, 6rem)/1 var(--font-editorial); letter-spacing: -.045em; }
-  .intro-copy .lead { max-width: 760px; margin: 0; font-size: clamp(1.12rem, 2vw, 1.38rem); line-height: 1.85; }
-  .about-topic { max-width: 760px; margin-top: 34px; padding-top: 22px; border-top: 1px solid var(--rule); }
-  .about-topic h3 { margin: 0 0 10px; color: var(--rust-dark); font: 700 1rem var(--font-ui); letter-spacing: .04em; }
-  .about-topic p { margin: 0; color: var(--muted); line-height: 1.9; }
-  .details { display: grid; grid-template-columns: .75fr 1.25fr; gap: clamp(40px, 8vw, 130px); border-top: 2px solid var(--ink); padding-top: 40px; }
-  .details h2 { margin: 0; color: var(--cobalt-dark); font: 700 clamp(1.7rem, 3vw, 2.4rem) var(--font-editorial); }
-  dl { margin: 0; }
-  dl div { display: grid; grid-template-columns: 100px 1fr; border-top: 1px solid var(--rule-light); padding: 22px 0; }
-  dl div:first-child { border-top: 0; }
-  dt { color: var(--cobalt-dark); font: 700 .9rem var(--font-ui); }
-  dd { margin: 0; line-height: 1.8; }
-  dd a { color: var(--cobalt-dark); text-underline-offset: .25em; }
+  .about-hero { position: relative; display: grid; grid-template-columns: minmax(340px, .76fr) minmax(440px, .62fr); align-items: center; gap: clamp(38px, 6vw, 92px); min-height: clamp(690px, 82vw, 900px); overflow: hidden; padding-inline: max(24px, calc((100% - 1420px) / 2)); border-bottom: 1px solid var(--rule); background: #ebe6dc; }
+  .about-hero > img { grid-column: 2; grid-row: 1; width: min(100%, 610px); height: min(82vh, 820px); justify-self: end; object-fit: contain; box-shadow: 0 22px 60px rgb(20 19 17 / .12); }
+  .about-hero__copy { position: relative; z-index: 2; grid-column: 1; grid-row: 1; width: auto; margin: 0; padding: 0; }
+  .about-hero h1 { max-width: 6ch; margin: 0; font: 700 clamp(5rem, 11vw, 10rem)/.86 var(--font-editorial); letter-spacing: -.065em; }
+  .about-hero__copy p { max-width: 17ch; margin: 38px 0 0; font: 600 clamp(1.12rem, 1.8vw, 1.5rem)/1.6 var(--font-display); }
+  .about-hero__note { position: absolute; z-index: 2; left: max(24px, calc((100% - 1420px) / 2)); bottom: 6%; color: var(--muted); font: 700 .67rem/1.55 ui-monospace, 'Cascadia Code', monospace; letter-spacing: .16em; }
+
+  .profile { position: relative; display: grid; grid-template-columns: minmax(260px, .75fr) minmax(420px, 1.25fr); gap: clamp(58px, 9vw, 150px); align-items: center; padding-block: clamp(94px, 11vw, 158px); }
+  .profile-identity { position: relative; min-height: 420px; display: grid; place-items: center; }
+  .profile-identity::before { position: absolute; width: 82%; aspect-ratio: 1; content: ''; border-radius: 50%; background: var(--cobalt); opacity: .96; }
+  .profile-identity::after { position: absolute; right: 0; top: 11%; width: 102px; height: 112px; content: ''; background-image: radial-gradient(circle, var(--ink) 1.4px, transparent 1.7px); background-size: 8px 8px; }
+  .avatar-frame { position: relative; z-index: 2; width: min(68%, 310px); padding: 10px; border: 1px solid var(--ink); border-radius: 50%; background: var(--chalk); }
+  .avatar-frame :global(.avatar) { width: 100%; }
+  .profile-identity > p { position: absolute; z-index: 3; left: 3%; bottom: 4%; margin: 0; padding: 9px 12px; background: var(--chalk); font: 700 .65rem/1.45 ui-monospace, 'Cascadia Code', monospace; letter-spacing: .13em; transform: rotate(-5deg); }
+  .profile-copy h2 { margin: 0; padding: 8px 14px 12px; width: fit-content; color: var(--chalk); background: var(--cobalt); font: 700 clamp(2.6rem, 5vw, 5rem)/1 var(--font-editorial); letter-spacing: -.045em; }
+  .profile-copy .lead { max-width: 35ch; margin: 34px 0 0; font: 600 clamp(1.18rem, 1.8vw, 1.48rem)/1.75 var(--font-display); }
+  .profile-copy > p:last-child { max-width: 42ch; margin: 24px 0 0; color: var(--muted); line-height: 1.9; }
+  .profile-ascii { position: absolute; right: 0; bottom: 78px; color: var(--muted); font: 600 .58rem/1.5 ui-monospace, 'Cascadia Code', monospace; letter-spacing: .16em; }
+
+  .interests { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .interest { min-width: 0; padding: clamp(34px, 4vw, 58px); }
+  .interest + .interest { border-left: 1px solid var(--rule); }
+  .interest-image { height: clamp(240px, 28vw, 420px); overflow: hidden; margin-bottom: 34px; }
+  .interest-image img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(.32) contrast(1.08); transition: transform 700ms cubic-bezier(.16, 1, .3, 1), filter var(--motion); }
+  .interest:hover .interest-image img { transform: scale(1.025); filter: grayscale(.08) contrast(1.05); }
+  .interest--technical .interest-image { clip-path: polygon(0 0, 100% 0, 94% 100%, 0 92%); }
+  .interest--artistic .interest-image { clip-path: polygon(5% 4%, 100% 0, 100% 94%, 0 100%); }
+  .interest h2 { max-width: 12ch; margin: 0; font: 700 clamp(2rem, 3.5vw, 3.5rem)/1.2 var(--font-editorial); letter-spacing: -.04em; }
+  .interest-copy > p:not(.interest-note) { max-width: 38ch; margin: 22px 0 0; color: var(--muted); line-height: 1.9; }
+  .interest-note { margin: 30px 0 0; padding-left: 14px; border-left: 3px solid var(--rust); font: 600 .8rem/1.55 var(--font-ui); letter-spacing: .05em; }
+  .interest--technical .interest-note { border-left-color: var(--cobalt); }
+
+  .education { display: grid; grid-template-columns: .55fr .9fr .7fr; gap: clamp(40px, 7vw, 110px); align-items: center; padding-block: clamp(92px, 11vw, 160px); }
+  .education header h2, .contact-strip h2 { margin: 0; font: 700 clamp(3.2rem, 6vw, 6rem)/.95 var(--font-editorial); letter-spacing: -.055em; }
+  .education header p { max-width: 18ch; margin: 24px 0 0; color: var(--muted); }
+  .education ol { position: relative; list-style: none; margin: 0; padding: 0 0 0 44px; }
+  .education ol::before { position: absolute; left: 10px; top: 16px; bottom: 16px; width: 2px; content: ''; background: var(--ink); }
+  .education li { position: relative; padding: 24px 0; }
+  .education li::before { position: absolute; left: -42px; top: 34px; width: 18px; height: 18px; content: ''; background: var(--ink); }
+  .education li + li { border-top: 1px solid var(--rule); }
+  .education li span { display: block; color: var(--muted); font-size: .8rem; }
+  .education li strong { display: block; margin-top: 8px; font: 700 clamp(1.3rem, 2vw, 1.8rem)/1.5 var(--font-display); }
+  .education-image { height: 350px; overflow: hidden; }
+  .education-image img { width: 100%; height: 100%; object-fit: cover; object-position: 72% center; filter: grayscale(.9) contrast(1.2); }
+
+  .contact-strip { padding-block: clamp(62px, 7vw, 92px); border-top: 1px solid var(--rule); background: rgb(252 251 248 / .6); }
+  .contact-strip > div { display: grid; grid-template-columns: .55fr .65fr 1fr; gap: clamp(30px, 5vw, 74px); align-items: center; }
+  .contact-strip h2 { font-size: clamp(2.7rem, 4.8vw, 4.8rem); }
+  .contact-strip p { margin: 0; color: var(--muted); }
+  .contact-links { display: grid; border-top: 1px solid var(--ink); }
+  .contact-links a { display: grid; grid-template-columns: 74px 1fr 20px; gap: 14px; align-items: center; min-height: 66px; color: var(--ink); border-bottom: 1px solid var(--rule); text-decoration: none; }
+  .contact-links a span { color: var(--cobalt-dark); font-weight: 700; }
+  .contact-links a :global(svg) { transition: transform var(--motion); }
+  .contact-links a:hover :global(svg) { transform: translate(4px, -4px); }
+
+  @media (max-width: 900px) {
+    .profile { grid-template-columns: .8fr 1.2fr; }
+    .education { grid-template-columns: 1fr 1fr; }
+    .education-image { grid-column: 1 / -1; height: 300px; }
+    .contact-strip > div { grid-template-columns: 1fr 1fr; }
+    .contact-links { grid-column: 1 / -1; }
+  }
+
   @media (max-width: 700px) {
-    .intro, .details { grid-template-columns: 1fr; }
-    .portrait { min-height: 360px; }
-    .intro-copy { margin-top: 10px; }
-    .burst { width: 82px; }
+    .about-hero { grid-template-columns: 1fr; gap: 34px; min-height: 0; padding: 48px 16px 56px; }
+    .about-hero > img { grid-column: 1; grid-row: 2; width: min(100%, 520px); height: auto; justify-self: center; }
+    .about-hero__copy { grid-column: 1; grid-row: 1; }
+    .about-hero h1 { font-size: clamp(4.6rem, 24vw, 6.7rem); }
+    .about-hero__copy p { max-width: 12ch; }
+    .about-hero__note { display: none; }
+    .profile { grid-template-columns: 1fr; gap: 42px; }
+    .profile-identity { min-height: 350px; grid-row: 2; }
+    .profile-copy { grid-row: 1; }
+    .profile-ascii { display: none; }
+    .interests { grid-template-columns: 1fr; }
+    .interest + .interest { border-left: 0; border-top: 1px solid var(--rule); }
+    .interest { padding-inline: 0; }
+    .education { grid-template-columns: 1fr; }
+    .education-image { grid-column: auto; }
+    .contact-strip > div { grid-template-columns: 1fr; }
+    .contact-links { grid-column: auto; }
+    .contact-links a { grid-template-columns: 62px minmax(0, 1fr) 20px; font-size: .84rem; overflow-wrap: anywhere; }
   }
 </style>

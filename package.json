@@ -15,7 +15,8 @@
   "dependencies": {
     "@astrojs/rss": "^4.0.19",
     "@astrojs/sitemap": "^3.7.3",
-    "@fontsource/noto-sans-tc": "^5.2.6",
+    "@fontsource/chocolate-classical-sans": "^6.0.0",
+    "@fontsource/noto-serif-tc": "^6.0.0",
     "astro": "^7.2.2"
   },
   "devDependencies": {

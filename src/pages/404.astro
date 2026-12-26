@@ -4,6 +4,13 @@ import { withBase } from '../utils/paths';
 ---
 
 <BaseLayout title="找不到頁面">
-  <h1>找不到頁面</h1>
-  <p>這個網址沒有內容，可能已經移除或改名。<a href={withBase('/')}>回首頁</a></p>
+  <div class="solid notfound">
+    <h1>找不到頁面</h1>
+    <p>這個網址沒有內容，可能已經移除或改名。<a href={withBase('/')}>回首頁</a></p>
+  </div>
 </BaseLayout>
+
+<style>
+  .notfound { padding: 28px 32px; }
+  .notfound p { margin: 8px 0 0; }
+</style>

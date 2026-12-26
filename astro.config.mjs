@@ -7,6 +7,7 @@ export default defineConfig({
   site: 'https://del1215.github.io',
   base,
   devToolbar: { enabled: false },
+  markdown: { syntaxHighlight: false },
   integrations: [sitemap()],
   // 舊版網站的頁面都併到首頁
   redirects: {

@@ -1,7 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import EntryList from '../components/EntryList.astro';
-import { siteConfig } from '../config/site';
 import { certificates, competitions, experience } from '../data/profile';
 import { formatDate, getPosts, getWorks } from '../utils/content';
 import { withBase } from '../utils/paths';
@@ -16,19 +15,9 @@ const posts = (await getPosts()).map((post) => ({
 ---
 
 <BaseLayout>
-  <div class="intro">
-    <div class="avatar">
-      {siteConfig.avatar && <img src={withBase(siteConfig.avatar)} alt="" width="320" height="320" />}
-    </div>
-    <h1>{siteConfig.name}</h1>
-    <div class="text">
-      {siteConfig.intro.map((paragraph) => <p>{paragraph}</p>)}
-      <p class="links"><a href={`mailto:${siteConfig.email}`}>{siteConfig.email}</a><a href={siteConfig.github}>GitHub</a></p>
-    </div>
-  </div>
-
+  <div class="board">
   {works.length > 0 && (
-    <section id="works">
+    <section id="works" class="glass">
       <h2>作品</h2>
       <ul class="works">
         {works.map(({ id, data }) => (
@@ -45,30 +34,36 @@ const posts = (await getPosts()).map((post) => ({
     </section>
   )}
 
-  <EntryList title="比賽" items={competitions} />
-  <EntryList title="證照" items={certificates} />
+  <EntryList title="比賽" items={competitions} emphasis="rank" />
+  <EntryList title="證照" items={certificates} emphasis="level" />
   <EntryList title="學經歷" items={experience} />
   <EntryList title="文章" id="posts" items={posts} />
+  </div>
 </BaseLayout>
 
 <style>
-  .intro { display: grid; grid-template-columns: 112px 1fr; column-gap: 32px; }
-  .avatar { grid-row: 1 / 3; width: 112px; height: 112px; overflow: hidden; border-radius: 50%; background: var(--fill); }
-  .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .text p { margin: 14px 0 0; }
-  .works { margin: 0; padding: 0; list-style: none; }
-  .works li { display: flex; gap: 20px; padding: 14px 0; }
-  .works img { flex: none; width: 132px; height: 88px; border-radius: 8px; object-fit: cover; background: var(--fill); }
-  .works div { flex: 1; min-width: 0; }
-  .works h3 { margin: 0; font-size: 1rem; }
-  .works p { margin: 2px 0 0; }
-  .works .meta { color: var(--muted); font-size: .9rem; }
-
-  @media (max-width: 600px) {
-    .intro { grid-template-columns: 72px 1fr; column-gap: 18px; align-items: center; }
-    .avatar { grid-row: 1; width: 72px; height: 72px; }
-    .text { grid-column: 1 / -1; margin-top: 6px; }
-    .works img { width: 104px; height: 72px; }
-    .works li { gap: 16px; }
+  /* 作品佔滿一整排，其餘兩兩並排；落單的自動撐滿 */
+  .board { display: flex; flex-wrap: wrap; gap: 24px; }
+  .board > :global(section) { flex: 1 1 calc(50% - 12px); min-width: min(100%, 420px); }
+  .board > #works { flex-basis: 100%; }
+  .works { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 36px 28px; margin: 0; padding: 0; list-style: none; }
+  .works li { position: relative; }
+  .works img { display: block; width: 100%; aspect-ratio: 16 / 9; margin-bottom: 14px; object-fit: cover; border-radius: 8px; background: var(--fill); }
+  .works h3 { font: var(--serif); font-size: 22px; }
+  /* 只有一件作品時，圖和文字左右並排 */
+  .works li:only-child { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: center; }
+  .works li:only-child img { margin: 0; }
+  .works li:only-child h3 { font-size: 28px; }
+  .works .meta { margin-top: 10px; font-size: 15px; }
+  .works a { text-decoration: none; }
+  .works a::after { content: ''; position: absolute; inset: 0; }
+  .works li:hover a { text-decoration: underline; }
+  .works p { margin: 0; color: var(--muted); font-size: 16px; }
+  @media (max-width: 960px) {
+    .board { gap: 16px; }
+    .board > :global(section) { flex-basis: 100%; }
+    .works, .works li:only-child { grid-template-columns: 1fr; }
+    .works li:only-child { gap: 14px; }
+    .works li:only-child h3 { font-size: 24px; }
   }
 </style>

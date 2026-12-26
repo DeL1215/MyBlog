@@ -1,0 +1,35 @@
+<button class="theme" type="button" aria-pressed="false" aria-label="深色模式">
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+    <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle>
+    <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"></path>
+  </svg>
+</button>
+
+<script>
+  // 一開始的深淺色由 BaseLayout 的 <head> 決定，這裡負責切換並記住選擇
+  const root = document.documentElement;
+  const button = document.querySelector<HTMLButtonElement>('button.theme');
+  const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+
+  function show(theme: string) {
+    root.dataset.theme = theme;
+    button?.setAttribute('aria-pressed', String(theme === 'dark'));
+    if (bar) bar.content = getComputedStyle(root).getPropertyValue('--ground').trim();
+  }
+
+  show(root.dataset.theme ?? 'light');
+  button?.addEventListener('click', () => {
+    const theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    show(theme);
+    try { localStorage.setItem('theme', theme); } catch { /* 瀏覽器不讓存就只套用這一頁 */ }
+  });
+</script>
+
+<style>
+  .theme { position: absolute; top: 20px; right: 20px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+  .theme:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+  .theme svg { transition: transform .3s; }
+  .theme[aria-pressed='true'] svg { transform: rotate(180deg); }
+  @media (max-width: 960px) { .theme { top: 14px; right: 12px; width: 44px; height: 44px; } }
+  @media (prefers-reduced-motion: reduce) { .theme svg { transition: none; } }
+</style>

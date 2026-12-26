@@ -66,8 +66,13 @@ a:hover { text-decoration-color: currentColor; }
 
 .page { display: grid; grid-template-columns: 336px minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1680px; margin: 0 auto; padding: 40px; }
 .person { position: sticky; top: 40px; display: flex; flex-direction: column; align-items: flex-start; gap: 22px; padding: 28px; }
-.portrait { flex: none; width: 112px; height: 112px; overflow: hidden; border-radius: 50%; background: var(--fill); }
-.portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.portrait { position: relative; flex: none; width: 112px; height: 112px; border-radius: 50%; background: var(--fill); }
+.portrait img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+/* 狀態：小對話框加兩顆圓點，顏色和卡片相反 */
+.status { position: absolute; bottom: calc(100% - 24px); left: calc(100% - 22px); padding: 5px 12px; border-radius: 16px; background: var(--person-text); color: var(--person); font-size: 14px; line-height: 1.4; white-space: nowrap; }
+.status::before, .status::after { content: ''; position: absolute; border-radius: 50%; background: inherit; }
+.status::before { bottom: -4px; left: 7px; width: 10px; height: 10px; }
+.status::after { bottom: -10px; left: 2px; width: 5px; height: 5px; }
 p { text-wrap: pretty; }
 .intro p { margin: 10px 0 0; }
 .intro > :first-child { margin: 0; font: var(--serif); font-size: 36px; letter-spacing: .04em; }
@@ -87,6 +92,7 @@ section > h2 { margin-bottom: 14px; font: var(--serif); font-size: 25px; letter-
   .page { display: block; padding: min(88px, 14vh) 16px 168px; }
   .person { position: relative; top: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 18px; align-items: center; padding: 22px; }
   .portrait { width: 84px; height: 84px; }
+  .status { bottom: calc(100% - 14px); left: calc(100% - 24px); font-size: 13px; }
   .intro { display: contents; }
   .intro > :first-child { padding-right: 36px; font-size: 32px; white-space: nowrap; }
   .intro p:not(:first-child) { grid-column: 1 / -1; margin-top: 16px; }

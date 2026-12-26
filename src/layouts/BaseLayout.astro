@@ -54,6 +54,7 @@ const Name = isHome ? 'h1' : 'p';
         <ThemeToggle />
         <div class="portrait">
           {siteConfig.avatar && <img src={withBase(siteConfig.avatar)} alt="" width="400" height="400" />}
+          {siteConfig.status && <span class="status">{siteConfig.status}</span>}
         </div>
         <div class="intro">
           <Name>{isHome ? siteConfig.name : <a href={withBase('/')}>{siteConfig.name}</a>}</Name>

@@ -15,7 +15,12 @@ const works = defineCollection({
   schema: z.object({
     title: z.string(),
     description: z.string(),
-    year: z.number(),
+    /** 選填：說明前面畫刪除線的字 */
+    struck: z.string().optional(),
+    /** 完成的年月，例如 '2026-08'；作品照這個排，新的在前 */
+    date: z.string().regex(/^\d{4}-\d{2}$/),
+    /** 選填：畫面上改顯示這段文字，例如「2026 年暑假」 */
+    period: z.string().optional(),
     /** 使用的技術或媒材 */
     tools: z.array(z.string()).default([]),
     /** 個人或團隊、負責的部分 */

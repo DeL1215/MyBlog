@@ -1,7 +1,8 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import EntryList from '../components/EntryList.astro';
-import { certificates, competitions, experience } from '../data/profile';
+import WorkList from '../components/WorkList.astro';
+import { certificates, competitions, education, jobs } from '../data/profile';
 import { formatDate, getPosts, getWorks } from '../utils/content';
 import { withBase } from '../utils/paths';
 
@@ -19,51 +20,47 @@ const posts = (await getPosts()).map((post) => ({
   {works.length > 0 && (
     <section id="works" class="glass">
       <h2>作品</h2>
-      <ul class="works">
-        {works.map(({ id, data }) => (
-          <li>
-            {data.cover && <img src={withBase(data.cover)} alt="" loading="lazy" decoding="async" />}
-            <div>
-              <h3><a href={withBase(`/works/${id}/`)}>{data.title}</a></h3>
-              <p>{data.description}</p>
-              <p class="meta">{[data.year, ...data.tools, data.draft && '草稿'].filter(Boolean).join('，')}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <WorkList works={works} reel />
+      <div class="more">
+        <a href={withBase('/works/')}>所有作品</a>
+        <div class="steps" hidden>
+          <button type="button" aria-label="上一件作品"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6" /></svg></button>
+          <button type="button" aria-label="下一件作品"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4 6 6-6 6" /></svg></button>
+        </div>
+      </div>
     </section>
   )}
 
   <EntryList title="比賽" items={competitions} emphasis="rank" />
   <EntryList title="證照" items={certificates} emphasis="level" />
-  <EntryList title="學經歷" items={experience} />
+  <EntryList title="學歷" items={education} />
   <EntryList title="文章" id="posts" items={posts} />
+  <EntryList title="工作經歷" items={jobs} />
   </div>
 </BaseLayout>
+
+<script>
+  import { startReel } from '../scripts/reel';
+
+  const works = document.getElementById('works');
+  if (works) startReel(works);
+</script>
 
 <style>
   /* 作品佔滿一整排，其餘兩兩並排；落單的自動撐滿 */
   .board { display: flex; flex-wrap: wrap; gap: 24px; }
   .board > :global(section) { flex: 1 1 calc(50% - 12px); min-width: min(100%, 420px); }
   .board > #works { flex-basis: 100%; }
-  .works { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 36px 28px; margin: 0; padding: 0; list-style: none; }
-  .works li { position: relative; }
-  .works img { display: block; width: 100%; aspect-ratio: 16 / 9; margin-bottom: 14px; object-fit: cover; border-radius: 8px; background: var(--fill); }
-  .works h3 { font: var(--serif); font-size: 22px; }
-  /* 只有一件作品時，圖和文字左右並排 */
-  .works li:only-child { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: center; }
-  .works li:only-child img { margin: 0; }
-  .works li:only-child h3 { font-size: 28px; }
-  .works .meta { margin-top: 10px; font-size: 15px; }
-  .works a { text-decoration: none; }
-  .works a::after { content: ''; position: absolute; inset: 0; }
-  .works li:hover a { text-decoration: underline; }
-  .works p { margin: 0; color: var(--muted); font-size: 16px; }
+  .more { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-top: 18px; }
+  .more a, .steps button { border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); border-radius: 22px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+  .more a { padding: 7px 20px; font-size: 16px; line-height: 28px; text-decoration: none; }
+  .steps { display: flex; gap: 10px; }
+  .steps[hidden] { display: none; }
+  .steps button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
+  .more a:hover, .steps button:hover { border-color: var(--text); background: var(--text); color: var(--ground); }
+  svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   @media (max-width: 960px) {
     .board { gap: 16px; }
     .board > :global(section) { flex-basis: 100%; }
-    .works, .works li:only-child { grid-template-columns: 1fr; }
-    .works li:only-child { gap: 14px; }
-    .works li:only-child h3 { font-size: 24px; }
   }
 </style>

@@ -11,6 +11,7 @@
   --person: #10181a;
   --person-text: #fff;
   --person-muted: #a3b1b1;
+  --person-link: #8fbcff;
   --glass: rgb(255 255 255 / 56%);
   --glass-edge: inset 0 0 0 1.5px rgb(255 255 255 / 75%), 0 0 0 1px rgb(20 62 68 / 12%), 0 12px 32px rgb(14 48 52 / 22%);
   --solid-edge: none;
@@ -36,6 +37,7 @@
   --person: #e9ebf0;
   --person-text: #10121a;
   --person-muted: #565c6b;
+  --person-link: #164a9c;
   --glass: rgb(7 8 11 / 70%);
   --glass-edge: inset 0 0 0 1.5px rgb(226 234 255 / 20%), 0 0 0 1px rgb(0 0 0 / 40%), 0 14px 34px rgb(0 0 0 / 45%);
   --solid-edge: inset 0 0 0 1px rgb(226 234 255 / 12%), 0 14px 34px rgb(0 0 0 / 40%);
@@ -78,11 +80,14 @@ p { text-wrap: pretty; }
 .intro > :first-child { margin: 0; font: var(--serif); font-size: 36px; letter-spacing: .04em; }
 .intro > :first-child a { text-decoration: none; }
 .contact { margin: 0; padding: 0; font-size: 16px; list-style: none; }
+.github { color: var(--person-link); }
+/* 和上面的聯絡方式隔開一行 */
+.pause { margin-top: 1.8em; }
 .motion { padding: 0; border: 0; background: none; color: var(--person-muted); font: inherit; cursor: pointer; }
 .motion:hover { text-decoration: underline; text-underline-offset: 5px; }
 main { min-width: 0; }
 section { padding: 22px 28px 24px; }
-section > h2 { margin-bottom: 14px; font: var(--serif); font-size: 25px; letter-spacing: .04em; }
+section > :is(h1, h2) { margin-bottom: 14px; font: var(--serif); font-size: 25px; letter-spacing: .04em; }
 .links { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 12px 0 0; }
 .skip-link { position: absolute; z-index: 1; top: 8px; left: 8px; padding: 8px 12px; background: var(--ground); transform: translateY(-200%); }
 .skip-link:focus { transform: none; }
@@ -98,6 +103,7 @@ section > h2 { margin-bottom: 14px; font: var(--serif); font-size: 25px; letter-
   .intro p:not(:first-child) { grid-column: 1 / -1; margin-top: 16px; }
   .intro p:not(:first-child) + p { margin-top: 4px; }
   .contact { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 10px; }
+  .pause { flex-basis: 100%; margin-top: 8px; }
   .contact a, .motion, .links a { display: inline-block; padding: 8px 0; }
   main { margin-top: 16px; }
   section { padding: 20px 22px; }

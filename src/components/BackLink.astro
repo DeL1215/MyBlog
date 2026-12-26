@@ -1,0 +1,18 @@
+---
+import { withBase } from '../utils/paths';
+
+interface Props {
+  href: string;
+  label: string;
+}
+
+const { href, label } = Astro.props;
+---
+
+<a class="back" href={withBase(href)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6" /></svg>{label}</a>
+
+<style>
+  .back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-left: -5px; color: var(--muted); font-size: 16px; text-decoration: none; }
+  .back:hover { color: var(--text); text-decoration: underline; }
+  svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+</style>

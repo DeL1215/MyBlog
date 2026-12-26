@@ -1,7 +1,7 @@
 ---
 import { render } from 'astro:content';
 import ArticleLayout from '../../layouts/ArticleLayout.astro';
-import { getWorks } from '../../utils/content';
+import { getWorks, workTime } from '../../utils/content';
 
 export async function getStaticPaths() {
   return (await getWorks()).map((work) => ({ params: { id: work.id }, props: { work } }));
@@ -9,13 +9,13 @@ export async function getStaticPaths() {
 
 const { data } = Astro.props.work;
 const { Content } = await render(Astro.props.work);
-const meta = [data.year, ...data.tools, data.role].filter(Boolean).join('，');
+const meta = [workTime(data), ...data.tools, data.role].filter(Boolean).join('、');
 const links = [
   data.repositoryUrl && { href: data.repositoryUrl, label: '原始碼' },
   data.demoUrl && { href: data.demoUrl, label: '展示' },
 ].filter((link) => !!link);
 ---
 
-<ArticleLayout title={data.title} description={data.description} meta={meta} cover={data.cover} coverAlt={data.coverAlt} links={links}>
+<ArticleLayout title={data.title} description={data.description} struck={data.struck} meta={meta} cover={data.cover} coverAlt={data.coverAlt} links={links} back={{ href: '/works/', label: '所有作品' }}>
   <Content />
 </ArticleLayout>

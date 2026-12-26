@@ -1,0 +1,23 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import BackLink from '../../components/BackLink.astro';
+import WorkList from '../../components/WorkList.astro';
+import { siteConfig } from '../../config/site';
+import { getWorks } from '../../utils/content';
+
+const works = await getWorks();
+---
+
+<BaseLayout title="所有作品" description={`${siteConfig.name}的所有作品`}>
+  <section class="glass">
+    <BackLink href="/" label="回首頁" />
+    <h1>所有作品</h1>
+  </section>
+  <WorkList works={works} heading="h2" />
+</BaseLayout>
+
+<style>
+  section { margin-bottom: 24px; padding: 10px 28px 18px; }
+  h1 { margin: 0; }
+  @media (max-width: 960px) { section { margin-bottom: 16px; padding: 6px 22px 14px; } }
+</style>

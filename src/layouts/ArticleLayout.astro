@@ -1,22 +1,29 @@
 ---
 import BaseLayout from './BaseLayout.astro';
+import BackLink from '../components/BackLink.astro';
 import { withBase } from '../utils/paths';
 
 interface Props {
   title: string;
   description: string;
+  /** 標題下面畫刪除線的字 */
+  struck?: string;
   meta: string;
   cover?: string;
   coverAlt?: string;
+  /** 上方的返回連結 */
+  back: { href: string; label: string };
   links?: { href: string; label: string }[];
 }
 
-const { title, description, meta, cover, coverAlt, links = [] } = Astro.props;
+const { title, description, struck, meta, cover, coverAlt, back, links = [] } = Astro.props;
 ---
 
 <BaseLayout title={title} description={description} image={cover}>
   <article class="solid">
+    <BackLink {...back} />
     <h1>{title}</h1>
+    {struck && <p class="struck"><del>{struck}</del></p>}
     <p class="meta">{meta}</p>
     {links.length > 0 && <p class="links">{links.map((link) => <a href={link.href}>{link.label}</a>)}</p>}
     {cover && <img class="cover" src={withBase(cover)} alt={coverAlt} />}
@@ -25,9 +32,10 @@ const { title, description, meta, cover, coverAlt, links = [] } = Astro.props;
 </BaseLayout>
 
 <style>
-  article { padding: 48px 56px 60px; }
-  @media (max-width: 600px) { article { padding: 24px 22px 30px; } }
+  article { padding: 26px 56px 60px; }
+  @media (max-width: 600px) { article { padding: 8px 22px 30px; } }
   h1 { font: var(--serif); font-size: 34px; }
+  .struck { margin: 2px 0 0; color: var(--muted); }
   .meta { margin: 4px 0 0; color: var(--muted); }
   .cover { display: block; width: 100%; max-height: 520px; object-fit: cover; border-radius: 8px; margin-top: 36px; }
   .prose { margin-top: 28px; }

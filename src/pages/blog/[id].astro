@@ -11,6 +11,6 @@ const { data } = Astro.props.post;
 const { Content } = await render(Astro.props.post);
 ---
 
-<ArticleLayout title={data.title} description={data.description} meta={formatDate(data.publishedAt)} cover={data.cover} coverAlt={data.coverAlt}>
+<ArticleLayout title={data.title} description={data.description} meta={formatDate(data.publishedAt)} cover={data.cover} coverAlt={data.coverAlt} back={{ href: '/', label: '回首頁' }}>
   <Content />
 </ArticleLayout>

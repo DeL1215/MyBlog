@@ -1,12 +1,12 @@
 /** 首頁的一行式清單。沒有資料的區塊不會顯示。 */
 export interface Entry {
-  /** 時間，例如 '2025'、'2023–2025' 或 '高二' */
-  date: string;
+  /** 選填：時間，例如 '2025'、'2023–2025' 或 '高二' */
+  date?: string;
   name: string;
   /** 選填：名稱下面的小字，例如題目或職類 */
   note?: string;
-  /** 名次、級別、科系或角色 */
-  detail: string;
+  /** 選填：名次、級別、科系或角色 */
+  detail?: string;
   /** 選填：相關連結 */
   url?: string;
 }
@@ -25,7 +25,11 @@ export const certificates: Entry[] = [
   { date: '高一', name: '電腦硬體裝修技術士', detail: '丙級' },
 ];
 
-export const experience: Entry[] = [
+export const jobs: Entry[] = [
+  { name: '補習班打雜 ≈ 不存在' },
+];
+
+export const education: Entry[] = [
   { date: '目前', name: '國立台灣科技大學', detail: '電子工程系' },
   { date: '畢業', name: '臺北市立大安高工', detail: '資訊科' },
 ];

@@ -1,0 +1,61 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { workTime } from '../utils/content';
+import { withBase } from '../utils/paths';
+
+interface Props {
+  works: CollectionEntry<'works'>[];
+  /** 排成一排、可以左右滑；沒開就是往下排的格子 */
+  reel?: boolean;
+  heading?: 'h2' | 'h3';
+}
+
+const { works, reel = false, heading: Heading = 'h3' } = Astro.props;
+---
+
+<ul class:list={['works', { reel }]}>
+  {works.map(({ id, data }) => (
+    <li class={reel ? 'tile' : 'glass'}>
+      {data.cover && <img src={withBase(data.cover)} alt="" loading="lazy" decoding="async" />}
+      <div>
+        <Heading class="name"><a href={withBase(`/works/${id}/`)}>{data.title}</a></Heading>
+        <p>{data.struck && <del>{data.struck}</del>}{data.description}</p>
+        <p class="meta">{workTime(data)}{data.draft && '（草稿）'}<br />{data.tools.join('、')}</p>
+      </div>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .works { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 0; padding: 0; list-style: none; }
+  /* 一次露出兩件，往左滑看下一件 */
+  .reel { position: relative; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc(50% - 10px); gap: 20px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .reel::-webkit-scrollbar { display: none; }
+  .reel li { scroll-snap-align: start; }
+  .reel li:only-child { grid-column: 1 / -1; }
+  /* 標籤固定在卡片底部，說明長短不同也會對齊 */
+  li { position: relative; display: flex; flex-direction: column; min-width: 0; }
+  li > div { display: flex; flex: 1; flex-direction: column; padding: 14px 20px 18px; }
+  /* 每件作品自成一塊：首頁的在玻璃裡再墊一層底，所有作品頁的各自是一片玻璃 */
+  .tile { overflow: hidden; border-radius: 14px; background: color-mix(in srgb, var(--surface) 55%, transparent); }
+  .glass { overflow: hidden; }
+  /* 框線疊在圖片上面，整圈才不會被圖片蓋掉一截 */
+  li::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+  .tile::after { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
+  .glass::after { box-shadow: var(--glass-edge); }
+  img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--fill); }
+  .name { font: var(--serif); font-size: 22px; }
+  .meta { margin-top: auto; padding-top: 10px; font-size: 15px; }
+  a { text-decoration: none; }
+  a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+  /* 焦點框畫在卡片裡面，才不會被捲動區裁掉 */
+  a:focus-visible { outline: none; }
+  a:focus-visible::after { outline: 2px solid var(--text); outline-offset: -2px; }
+  li:hover a { text-decoration: underline; }
+  del { display: block; }
+  p { margin: 0; color: var(--muted); font-size: 16px; }
+  @media (max-width: 700px) {
+    .works { grid-template-columns: 1fr; gap: 16px; }
+    .reel { grid-template-columns: none; grid-auto-columns: 100%; }
+  }
+</style>

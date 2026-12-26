@@ -1,10 +1,17 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 
+const base = '/MyBlog';
+
 export default defineConfig({
-  // 部署後請改成你的正式網址，例如 https://your-name.pages.dev
   site: 'https://del1215.github.io',
-  base: '/MyBlog',
+  base,
   devToolbar: { enabled: false },
   integrations: [sitemap()],
+  // 舊版網站的頁面都併到首頁
+  redirects: {
+    '/about': `${base}/`,
+    '/achievements': `${base}/#works`,
+    '/blog': `${base}/#posts`,
+  },
 });

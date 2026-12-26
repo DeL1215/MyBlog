@@ -1,0 +1,9 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { withBase } from '../utils/paths';
+---
+
+<BaseLayout title="找不到頁面">
+  <h1>找不到頁面</h1>
+  <p>這個網址沒有內容，可能已經移除或改名。<a href={withBase('/')}>回首頁</a></p>
+</BaseLayout>

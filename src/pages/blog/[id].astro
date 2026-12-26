@@ -1,17 +1,16 @@
 ---
-import { getCollection, render } from 'astro:content';
-import ContentLayout from '../../layouts/ContentLayout.astro';
+import { render } from 'astro:content';
+import ArticleLayout from '../../layouts/ArticleLayout.astro';
+import { formatDate, getPosts } from '../../utils/content';
 
 export async function getStaticPaths() {
-  const posts = await getCollection('posts', ({ data }) => !data.draft);
-  return posts.map((post) => ({ params: { id: post.id }, props: { post } }));
+  return (await getPosts()).map((post) => ({ params: { id: post.id }, props: { post } }));
 }
 
-const { post } = Astro.props;
-const { Content } = await render(post);
-const date = new Intl.DateTimeFormat('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(post.data.publishedAt);
+const { data } = Astro.props.post;
+const { Content } = await render(Astro.props.post);
 ---
 
-<ContentLayout title={post.data.title} description={post.data.description} meta={`文章 / ${date}`} visualVariant="blog">
+<ArticleLayout title={data.title} description={data.description} meta={formatDate(data.publishedAt)} cover={data.cover} coverAlt={data.coverAlt}>
   <Content />
-</ContentLayout>
+</ArticleLayout>

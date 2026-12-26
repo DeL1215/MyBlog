@@ -1,288 +1,74 @@
 ---
-import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import TextLink from '../components/TextLink.astro';
-import ArrowIcon from '../components/ArrowIcon.astro';
-import Avatar from '../components/Avatar.astro';
-import { achievementCategoryLabel, achievementTypeLabel } from '../data/achievements';
+import EntryList from '../components/EntryList.astro';
 import { siteConfig } from '../config/site';
+import { certificates, competitions, experience } from '../data/profile';
+import { formatDate, getPosts, getWorks } from '../utils/content';
 import { withBase } from '../utils/paths';
 
-const achievements = (await getCollection('achievements', ({ data }) => !data.draft && data.featured))
-  .sort((a, b) => b.data.year - a.data.year).slice(0, 4);
-const posts = (await getCollection('posts', ({ data }) => !data.draft))
-  .sort((a, b) => b.data.publishedAt.valueOf() - a.data.publishedAt.valueOf()).slice(0, 3);
-const formatDate = (date: Date) => new Intl.DateTimeFormat('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
-const asciiTexture = `ART / CODE / LIFE\n0101  MAKE  1010\nFORM + SIGNAL\nKEEP LOOKING`;
+const works = await getWorks();
+const posts = (await getPosts()).map((post) => ({
+  date: formatDate(post.data.publishedAt),
+  name: post.data.title,
+  detail: post.data.draft ? '草稿' : '',
+  url: withBase(`/blog/${post.id}/`),
+}));
 ---
 
-<BaseLayout title={siteConfig.blogTitle} description={`${siteConfig.nickname}的個人部落格，收錄技術與藝術成果、學習經歷和個人思考。`} image="/images/hero-editorial-collage-v5.webp">
-  <section class="hero" aria-labelledby="hero-title">
-    <div class="hero-inner shell">
-      <div class="hero-copy">
-        <h1 id="hero-title"><span>勞什's</span><span>Blog</span></h1>
-        <p class="hero-statement">作品、技術與感受，在這裡留下軌跡。</p>
-        <div class="hero-actions">
-          <a class="primary-action" href={withBase('/blog/')}>閱讀文章 <ArrowIcon size={18} /></a>
-          <a class="outline-action" href={withBase('/achievements/')}>瀏覽成果 <ArrowIcon size={18} /></a>
-        </div>
-      </div>
-
-      <div class="hero-collage" aria-hidden="true">
-        <div class="hero-photo hero-photo--main"><img src={withBase('/images/hero-editorial-collage-v5.webp')} alt="" width="1536" height="1024" /></div>
-        <div class="hero-photo hero-photo--detail"><img src={withBase('/images/editorial-botanical-collage-v1.webp')} alt="" width="1536" height="1024" /></div>
-        <span class="blue-block"></span>
-        <span class="red-calibration"></span>
-        <span class="halftone halftone--one"></span>
-        <span class="halftone halftone--two"></span>
-        <pre>{asciiTexture}</pre>
-      </div>
+<BaseLayout>
+  <div class="intro">
+    <div class="avatar">
+      {siteConfig.avatar && <img src={withBase(siteConfig.avatar)} alt="" width="320" height="320" />}
     </div>
-    <div class="hero-foot shell">
-      <p>個人 Blog</p>
-      <p>嵌入式系統、AI 應用與藝術創作</p>
+    <h1>{siteConfig.name}</h1>
+    <div class="text">
+      {siteConfig.intro.map((paragraph) => <p>{paragraph}</p>)}
+      <p class="links"><a href={`mailto:${siteConfig.email}`}>{siteConfig.email}</a><a href={siteConfig.github}>GitHub</a></p>
     </div>
-  </section>
+  </div>
 
-  <section id="about-intro" class="about-section shell" aria-labelledby="about-title">
-    <div class="about-collage" aria-hidden="true">
-      <div class="about-backdrop"><img src={withBase('/images/editorial-botanical-collage-v1.webp')} alt="" width="1536" height="1024" loading="lazy" decoding="async" /></div>
-      <div class="about-avatar"><Avatar size="medium" /></div>
-      <span class="about-disc"></span>
-      <span class="about-red"></span>
-      <span class="about-dots"></span>
-    </div>
-    <div class="about-copy">
-      <h2 id="about-title">關於我</h2>
-      <p class="about-lead">我是勞什，喜歡把工程思考與視覺感受放在同一張工作桌上。</p>
-      <p>目前專注於嵌入式系統開發與 AI 應用，也持續投入藝術創作。這裡收錄做過的成果、學習過程與值得留下來的思考。</p>
-      <TextLink href="/about/">查看完整介紹</TextLink>
-    </div>
-    <p class="about-note" aria-hidden="true">HUMAN<br />MADE<br />WITH<br />CURIOSITY</p>
-  </section>
-
-  <section id="achievements" class="achievements-section shell" aria-labelledby="achievements-title">
-    <header class="section-heading">
-      <div>
-        <h2 id="achievements-title">成果</h2>
-        <p>整理我做過的技術與藝術成果，以及競賽和學習紀錄。</p>
-      </div>
-      <TextLink href="/achievements/">全部成果</TextLink>
-    </header>
-
-    <div class="achievement-layout">
-      <div class="achievement-poster" aria-hidden="true">
-        <img src={withBase('/images/hero-editorial-collage-v5.webp')} alt="" width="1536" height="1024" loading="lazy" decoding="async" />
-        <strong>從想法<br />到實際的成果</strong>
-        <span></span>
-      </div>
-      <div class="achievement-register">
-        {achievements.map((item, index) => (
-          <a class="achievement-row" data-category={item.data.category} href={withBase(`/achievements/${item.id}/`)}>
-            <div class="row-media" aria-hidden="true">
-              {item.data.cover ? <img src={withBase(item.data.cover)} alt="" loading="lazy" /> : <span class={`generated-fragment fragment-${index + 1}`}></span>}
+  {works.length > 0 && (
+    <section id="works">
+      <h2>作品</h2>
+      <ul class="works">
+        {works.map(({ id, data }) => (
+          <li>
+            {data.cover && <img src={withBase(data.cover)} alt="" loading="lazy" decoding="async" />}
+            <div>
+              <h3><a href={withBase(`/works/${id}/`)}>{data.title}</a></h3>
+              <p>{data.description}</p>
+              <p class="meta">{[data.year, ...data.tools, data.draft && '草稿'].filter(Boolean).join('，')}</p>
             </div>
-            <div class="row-copy">
-              <p class="row-meta">{achievementCategoryLabel[item.data.category]} / {achievementTypeLabel[item.data.type]}</p>
-              <h3>{item.data.title}</h3>
-              <p>{item.data.description}</p>
-            </div>
-            <time>{item.data.year}</time>
-            <span class="row-arrow" aria-hidden="true"><ArrowIcon /></span>
-          </a>
+          </li>
         ))}
-        {achievements.length === 0 && <p class="empty-state">目前尚未公開成果。</p>}
-      </div>
-    </div>
-  </section>
+      </ul>
+    </section>
+  )}
 
-  <section id="articles" class="articles-section" aria-labelledby="articles-title">
-    <div class="articles-texture" aria-hidden="true"><pre>{asciiTexture}</pre><span></span></div>
-    <div class="articles-inner shell">
-      <header class="section-heading section-heading--dark">
-        <div>
-          <h2 id="articles-title">文章</h2>
-          <p>製作紀錄、技術筆記，以及生活裡值得反覆想一想的事。</p>
-        </div>
-        <TextLink href="/blog/" tone="light">全部文章</TextLink>
-      </header>
-      <div class="article-grid">
-        {posts.map((post, index) => (
-          <article>
-            <a class="article-image" href={withBase(`/blog/${post.id}/`)} aria-hidden="true" tabindex="-1">
-              <img src={withBase(index % 2 === 0 ? '/images/editorial-botanical-collage-v1.webp' : '/images/hero-editorial-collage-v5.webp')} alt="" loading="lazy" decoding="async" />
-            </a>
-            <time datetime={post.data.publishedAt.toISOString()}>{formatDate(post.data.publishedAt)}</time>
-            <h3><a href={withBase(`/blog/${post.id}/`)}>{post.data.title}</a></h3>
-            <p>{post.data.description}</p>
-            <TextLink href={`/blog/${post.id}/`} tone="light">閱讀全文</TextLink>
-          </article>
-        ))}
-        {posts.length === 1 && (
-          <aside class="writing-collage" aria-label="寫作檔案視覺">
-            <img src={withBase('/images/hero-editorial-collage-v5.webp')} alt="" loading="lazy" decoding="async" />
-            <strong>寫作是把混亂<br />整理成可以重讀的形狀。</strong>
-            <span aria-hidden="true"></span>
-          </aside>
-        )}
-        {posts.length === 0 && <p class="empty-state">目前尚未公開文章。</p>}
-      </div>
-    </div>
-  </section>
+  <EntryList title="比賽" items={competitions} />
+  <EntryList title="證照" items={certificates} />
+  <EntryList title="學經歷" items={experience} />
+  <EntryList title="文章" id="posts" items={posts} />
 </BaseLayout>
 
 <style>
-  .hero { position: relative; min-height: calc(100dvh - 74px); overflow: hidden; background: rgb(252 251 248 / .34); }
-  .hero::before { position: absolute; top: 26px; right: 28px; width: 42px; height: 42px; content: ''; border-top: 1px solid var(--rule); border-right: 1px solid var(--rule); }
-  .hero-inner { min-height: calc(100dvh - 146px); display: grid; grid-template-columns: minmax(330px, .82fr) minmax(540px, 1.18fr); gap: clamp(46px, 7vw, 118px); align-items: center; padding-block: 44px 34px; }
-  .hero-copy { position: relative; z-index: 3; }
-  h1 { margin: 0; font: 700 clamp(4.7rem, 8.1vw, 8.6rem)/.76 var(--font-editorial); letter-spacing: -.072em; }
-  h1 span { display: block; }
-  .hero-statement { max-width: 27ch; margin: 46px 0 0; color: var(--ink); font: 600 clamp(1.1rem, 1.45vw, 1.38rem)/1.55 var(--font-display); letter-spacing: .01em; }
-  .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
-  .primary-action, .outline-action { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 24px; padding: 10px 22px; border: 2px solid var(--cobalt); font-weight: 700; text-decoration: none; transition: color var(--motion), background var(--motion), transform var(--motion); }
-  .primary-action { color: var(--chalk); background: var(--cobalt); }
-  .outline-action { color: var(--ink); background: rgb(252 251 248 / .62); }
-  .primary-action:hover { background: var(--cobalt-dark); border-color: var(--cobalt-dark); }
-  .outline-action:hover { color: var(--chalk); background: var(--ink); border-color: var(--ink); }
-  .primary-action:active, .outline-action:active { transform: translateY(1px); }
+  .intro { display: grid; grid-template-columns: 112px 1fr; column-gap: 32px; }
+  .avatar { grid-row: 1 / 3; width: 112px; height: 112px; overflow: hidden; border-radius: 50%; background: var(--fill); }
+  .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .text p { margin: 14px 0 0; }
+  .works { margin: 0; padding: 0; list-style: none; }
+  .works li { display: flex; gap: 20px; padding: 14px 0; }
+  .works img { flex: none; width: 132px; height: 88px; border-radius: 8px; object-fit: cover; background: var(--fill); }
+  .works div { flex: 1; min-width: 0; }
+  .works h3 { margin: 0; font-size: 1rem; }
+  .works p { margin: 2px 0 0; }
+  .works .meta { color: var(--muted); font-size: .9rem; }
 
-  .hero-collage { position: relative; min-height: min(680px, 70vh); }
-  .hero-photo { position: absolute; overflow: hidden; background: var(--chalk-deep); box-shadow: 0 24px 54px rgb(23 24 29 / .14); }
-  .hero-photo img { width: 100%; height: 100%; object-fit: cover; filter: saturate(.8) contrast(1.08); }
-  .hero-photo--main { inset: 3% 10% 22% 4%; }
-  .hero-photo--main img { object-position: 66% center; }
-  .hero-photo--detail { right: -7%; bottom: 4%; width: 44%; height: 38%; border: 10px solid var(--chalk); transform: rotate(1.1deg); }
-  .hero-photo--detail img { object-position: 28% center; }
-  .blue-block { position: absolute; top: 0; left: 0; width: 18%; height: 42%; background: var(--cobalt); mix-blend-mode: multiply; }
-  .red-calibration { position: absolute; right: 7%; bottom: 22%; width: 28px; height: 160px; background: var(--rust); }
-  .halftone { position: absolute; display: block; background-image: radial-gradient(circle, var(--ink) 1.3px, transparent 1.5px); background-size: 7px 7px; }
-  .halftone--one { left: -7%; top: 22%; width: 82px; height: 118px; }
-  .halftone--two { right: 37%; bottom: 2%; width: 120px; height: 96px; }
-  .hero-collage pre { position: absolute; right: -3%; top: 12%; margin: 0; color: var(--ink); font: 600 .62rem/1.55 ui-monospace, 'Cascadia Code', monospace; letter-spacing: .12em; white-space: pre-wrap; }
-  .hero-foot { min-height: 72px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--rule); font: 600 .69rem/1.5 var(--font-ui); letter-spacing: .12em; }
-  .hero-foot p { margin: 0; }
-
-  .about-section { position: relative; display: grid; grid-template-columns: minmax(520px, 1.1fr) minmax(340px, .72fr); gap: clamp(50px, 8vw, 132px); align-items: center; min-height: 760px; padding-block: clamp(92px, 11vw, 160px); scroll-margin-top: 92px; }
-  .about-collage { position: relative; height: 520px; }
-  .about-backdrop { position: absolute; inset: 0 13% 0 0; overflow: hidden; clip-path: polygon(0 6%, 88% 0, 100% 86%, 14% 100%); }
-  .about-backdrop img { width: 100%; height: 100%; object-fit: cover; object-position: 20% center; filter: grayscale(.18) contrast(1.06); }
-  .about-avatar { position: absolute; z-index: 3; left: 44%; top: 50%; width: clamp(220px, 22vw, 330px); padding: 11px; border: 1px solid var(--ink); border-radius: 50%; background: var(--chalk); transform: translate(-50%, -50%); }
-  .about-avatar :global(.avatar) { width: 100%; }
-  .about-disc { position: absolute; z-index: 2; top: -18px; left: 8%; width: 130px; aspect-ratio: 1; border-radius: 50%; background: var(--cobalt); mix-blend-mode: multiply; }
-  .about-red { position: absolute; z-index: 4; right: 11%; bottom: 13%; width: 26px; height: 92px; background: var(--rust); }
-  .about-dots { position: absolute; right: 0; top: 6%; width: 130px; height: 118px; background-image: radial-gradient(circle, var(--ink) 1.5px, transparent 1.7px); background-size: 8px 8px; }
-  .about-copy h2, .section-heading h2 { margin: 0; font: 700 clamp(3.8rem, 7vw, 7rem)/.9 var(--font-editorial); letter-spacing: -.055em; }
-  .about-lead { max-width: 19ch; margin: 30px 0 0; font: 700 clamp(1.25rem, 2vw, 1.8rem)/1.45 var(--font-display); }
-  .about-copy > p:not(.about-lead) { max-width: 34ch; margin: 22px 0 28px; color: var(--muted); line-height: 1.9; }
-  .about-note { position: absolute; right: 2px; bottom: 74px; margin: 0; color: var(--muted); font: 600 .58rem/1.45 ui-monospace, 'Cascadia Code', monospace; letter-spacing: .16em; }
-
-  .achievements-section { padding-block: clamp(96px, 11vw, 160px); scroll-margin-top: 92px; border-top: 1px solid var(--rule); }
-  .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 36px; margin-bottom: 46px; }
-  .section-heading > div > p { max-width: 34ch; margin: 20px 0 0; color: var(--muted); }
-  .achievement-layout { display: grid; grid-template-columns: minmax(310px, .72fr) minmax(0, 1.28fr); gap: 18px; }
-  .achievement-poster { position: sticky; top: 104px; align-self: start; min-height: 560px; overflow: hidden; background: var(--ink); }
-  .achievement-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 71% center; filter: grayscale(.72) contrast(1.22); opacity: .72; }
-  .achievement-poster::after { position: absolute; inset: 0; content: ''; background: linear-gradient(18deg, rgb(23 56 196 / .84) 0 30%, transparent 30% 100%); mix-blend-mode: multiply; }
-  .achievement-poster strong { position: absolute; z-index: 2; left: 34px; top: 42px; max-width: 7ch; color: var(--chalk); font: 700 clamp(2rem, 3vw, 3.2rem)/1.15 var(--font-editorial); }
-  .achievement-poster span { position: absolute; z-index: 3; right: 26px; bottom: 24px; width: 28px; height: 150px; background: var(--rust); }
-  .achievement-register { border-top: 2px solid var(--ink); }
-  .achievement-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 58px 24px; gap: 22px; min-height: 160px; padding: 18px 4px 18px 0; color: var(--ink); border-bottom: 1px solid var(--rule); text-decoration: none; transition: background var(--motion); }
-  .achievement-row:hover { background: rgb(23 56 196 / .065); }
-  .row-media { min-height: 120px; overflow: hidden; background: var(--chalk-deep); }
-  .row-media img, .generated-fragment { width: 100%; height: 100%; display: block; object-fit: cover; }
-  .generated-fragment { background: url('/MyBlog/images/editorial-botanical-collage-v1.webp') center / cover; filter: grayscale(.35) contrast(1.1); }
-  .fragment-2 { background-image: url('/MyBlog/images/hero-editorial-collage-v5.webp'); background-position: 70% center; }
-  .fragment-3 { background-position: 16% center; }
-  .fragment-4 { background-image: url('/MyBlog/images/hero-editorial-collage-v5.webp'); background-position: 55% 70%; }
-  .row-copy { align-self: center; transition: transform var(--motion); }
-  .achievement-row:hover .row-copy { transform: translateX(6px); }
-  .row-meta { margin: 0 0 8px; color: var(--category-color, var(--cobalt-dark)); font-size: .72rem; font-weight: 700; letter-spacing: .08em; }
-  .achievement-row[data-category='technical'] { --category-color: var(--cobalt-dark); }
-  .achievement-row[data-category='artistic'] { --category-color: var(--rust-dark); }
-  .achievement-row h3 { margin: 0; font: 700 clamp(1.25rem, 1.9vw, 1.8rem)/1.3 var(--font-display); letter-spacing: -.025em; }
-  .achievement-row .row-copy > p:last-child { margin: 7px 0 0; color: var(--muted); font-size: .88rem; line-height: 1.6; }
-  .achievement-row time { align-self: start; padding-top: 4px; color: var(--muted); font-size: .78rem; }
-  .row-arrow { align-self: center; transition: transform var(--motion); }
-  .achievement-row:hover .row-arrow { transform: translate(4px, -4px); }
-
-  .articles-section { position: relative; overflow: hidden; color: var(--chalk); background: var(--ink); scroll-margin-top: 92px; }
-  .articles-inner { position: relative; z-index: 2; padding-block: clamp(94px, 10vw, 144px); }
-  .section-heading--dark { border-bottom: 1px solid var(--rule-on-dark); padding-bottom: 34px; }
-  .section-heading--dark > div > p { color: rgb(252 251 248 / .66); }
-  .article-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(24px, 3vw, 48px); }
-  .article-grid article { min-width: 0; }
-  .writing-collage { position: relative; grid-column: span 2; min-height: 390px; overflow: hidden; border: 1px solid var(--rule-on-dark); }
-  .writing-collage img { width: 100%; height: 100%; object-fit: cover; object-position: 70% center; filter: grayscale(.72) contrast(1.25); opacity: .7; }
-  .writing-collage::after { position: absolute; inset: 0; content: ''; background: linear-gradient(100deg, rgb(23 24 29 / .88), transparent 68%); }
-  .writing-collage strong { position: absolute; z-index: 2; left: clamp(24px, 4vw, 58px); bottom: clamp(24px, 4vw, 52px); max-width: 12ch; color: var(--chalk); font: 700 clamp(1.8rem, 3vw, 3.2rem)/1.2 var(--font-editorial); }
-  .writing-collage span { position: absolute; z-index: 3; top: 0; right: 9%; width: 25px; height: 130px; background: var(--rust); }
-  .article-image { height: clamp(180px, 17vw, 260px); display: block; overflow: hidden; margin-bottom: 18px; border: 1px solid var(--rule-on-dark); }
-  .article-image img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(.55) contrast(1.16); transition: transform 600ms cubic-bezier(.16, 1, .3, 1), filter var(--motion); }
-  .article-grid article:nth-child(2) .article-image img { object-position: 70% center; }
-  .article-image:hover img { transform: scale(1.025); filter: grayscale(.25) contrast(1.12); }
-  .article-grid time { color: var(--cobalt-soft); font-size: .72rem; letter-spacing: .07em; }
-  .article-grid h3 { margin: 12px 0 0; font: 700 clamp(1.25rem, 1.8vw, 1.75rem)/1.42 var(--font-display); }
-  .article-grid h3 a { color: var(--chalk); text-decoration: none; }
-  .article-grid h3 a:hover { color: var(--cobalt-soft); }
-  .article-grid article > p { min-height: 3.2em; margin: 12px 0 18px; color: rgb(252 251 248 / .67); font-size: .88rem; line-height: 1.7; }
-  .articles-texture { position: absolute; inset: 0; pointer-events: none; opacity: .21; }
-  .articles-texture::before { position: absolute; inset: 0; content: ''; background-image: radial-gradient(circle, var(--chalk) 1px, transparent 1.3px); background-size: 9px 9px; mask-image: linear-gradient(90deg, black, transparent 28%, transparent 74%, black); }
-  .articles-texture pre { position: absolute; right: 4%; top: 13%; margin: 0; font: 600 .64rem/1.55 ui-monospace, 'Cascadia Code', monospace; letter-spacing: .16em; }
-  .articles-texture span { position: absolute; right: 0; bottom: 17%; width: 82px; height: 18px; background: var(--rust); }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .hero-copy { animation: reveal-up 700ms cubic-bezier(.16, 1, .3, 1) both; }
-    .hero-photo--main { animation: collage-in 900ms 80ms cubic-bezier(.16, 1, .3, 1) both; }
-    .hero-photo--detail, .red-calibration, .halftone { animation: reveal-up 760ms 180ms cubic-bezier(.16, 1, .3, 1) both; }
-    @keyframes reveal-up { from { opacity: 0; transform: translateY(22px); } }
-    @keyframes collage-in { from { opacity: .45; clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
-  }
-
-  @media (max-width: 1040px) {
-    .hero-inner { grid-template-columns: .8fr 1.2fr; gap: 32px; }
-    h1 { font-size: clamp(4.2rem, 8.5vw, 6.8rem); }
-    .hero-collage { min-height: 560px; }
-    .about-section { grid-template-columns: 1fr 1fr; gap: 44px; }
-    .achievement-row { grid-template-columns: 112px minmax(0, 1fr) 24px; }
-    .achievement-row time { display: none; }
-  }
-
-  @media (max-width: 760px) {
-    .hero { min-height: 0; }
-    .hero-inner { min-height: 0; grid-template-columns: 1fr; padding-block: 44px 24px; }
-    h1 { font-size: clamp(4.2rem, 23vw, 6.1rem); }
-    .hero-statement { margin-top: 34px; }
-    .hero-actions { display: grid; grid-template-columns: 1fr; width: min(100%, 260px); }
-    .hero-collage { min-height: 480px; margin-inline: -4px; }
-    .hero-photo--main { inset: 5% 4% 21% 7%; }
-    .hero-photo--detail { right: -4%; width: 48%; height: 37%; }
-    .hero-collage pre { display: none; }
-    .hero-foot { min-height: 62px; gap: 20px; font-size: .58rem; }
-    .about-section { grid-template-columns: 1fr; gap: 46px; min-height: 0; padding-block: 80px; }
-    .about-collage { height: 420px; }
-    .about-copy { grid-row: 1; }
-    .about-collage { grid-row: 2; }
-    .about-note { display: none; }
-    .about-copy > p:not(.about-lead) { max-width: 100%; }
-    .section-heading { align-items: start; flex-direction: column; }
-    .achievement-layout { grid-template-columns: 1fr; }
-    .achievement-poster { position: relative; top: auto; min-height: 420px; }
-    .achievement-row { grid-template-columns: 92px minmax(0, 1fr) 22px; gap: 14px; min-height: 140px; }
-    .row-media { min-height: 104px; }
-    .achievement-row .row-copy > p:last-child { display: none; }
-    .article-grid { grid-template-columns: 1fr; gap: 50px; }
-    .writing-collage { grid-column: auto; min-height: 320px; }
-    .article-image { height: 240px; }
-    .article-grid article > p { min-height: 0; }
-  }
-
-  @media (max-width: 440px) {
-    .hero-collage { min-height: 420px; }
-    .halftone--one { left: 0; width: 58px; height: 86px; }
-    .red-calibration { right: 3%; height: 108px; }
-    .about-collage { height: 350px; }
-    .about-avatar { left: 48%; width: 210px; }
-    .about-disc { width: 90px; }
+  @media (max-width: 600px) {
+    .intro { grid-template-columns: 72px 1fr; column-gap: 18px; align-items: center; }
+    .avatar { grid-row: 1; width: 72px; height: 72px; }
+    .text { grid-column: 1 / -1; margin-top: 6px; }
+    .works img { width: 104px; height: 72px; }
+    .works li { gap: 16px; }
   }
 </style>

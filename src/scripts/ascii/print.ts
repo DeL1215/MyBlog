@@ -35,9 +35,13 @@ export interface Stage {
   look(at: number, centre: number, light: number): Mark;
   /** 不用字元拼的場景自己畫：同一列連續 length 格一起畫，比一格一格快很多。被卡片蓋住的格子仍然只塗 colours 的平均色 */
   paint?(pen: Pen, at: number, length: number, tile: Tile): void;
+  /** 自己畫整張圖的場景要知道哪些格子被卡片蓋住；同一份陣列會一直更新 */
+  cover?(hidden: Uint8Array): void;
   /** 往前走，回傳哪些格子要重畫 */
   step(seconds: number): Uint8Array;
   tap?(x: number, y: number): void;
+  /** decorate 每次都把整張圖重畫，不用留著上一張，也不用先塗格子 */
+  whole?: boolean;
   /** 字元之外另外畫的東西 */
   decorate?(pen: Pen, tile: Tile): void;
 }
@@ -57,7 +61,7 @@ const { min, max, ceil, floor, round } = Math;
 const send = postMessage as unknown as (reply: Reply, transfer?: Transferable[]) => void;
 
 /** 量出每個字在六個位置各有多濃，回傳「挑最像的字」的函式 */
-function makePicker() {
+export function makePicker() {
   const sheet = new OffscreenCanvas(60, 100);
   const pen = sheet.getContext('2d', { willReadFrequently: true })!;
   pen.font = `100px ${FONT}`;
@@ -80,20 +84,19 @@ function makePicker() {
   });
   const most = max(...shapes.flat());
   const scaled = shapes.map((shape) => shape.map((v) => v / most));
-  const known = new Map<number, string>();
+  /** 查過的直接記著，0 是還沒查過 */
+  const known = new Uint8Array(12 ** 6);
   return (wanted: number[]) => {
     let key = 0;
     for (const v of wanted) key = key * 12 + floor(v * 11.99);
-    let glyph = known.get(key);
-    if (glyph === undefined) {
+    if (!known[key]) {
       let least = Infinity;
       for (const [i, shape] of scaled.entries()) {
         const miss = shape.reduce((sum, v, k) => sum + (v - wanted[k]) ** 2, 0);
-        if (miss < least) [least, glyph] = [miss, GLYPHS[i]];
+        if (miss < least) [least, known[key]] = [miss, i + 1];
       }
-      known.set(key, glyph!);
     }
-    return glyph!;
+    return GLYPHS[known[key] - 1];
   };
 }
 
@@ -174,7 +177,11 @@ export function serve(prepare: (order: Build) => Promise<Stage>) {
 
   /** 重畫 wanted 說要畫的格子 */
   function drawAll(stage: Stage, wanted: (at: number) => unknown) {
-    const { paint, columns } = stage;
+    const { paint, columns, whole } = stage;
+    if (whole) {
+      rough.set(covered);
+      return;
+    }
     for (let at = 0; at < covered.length; at++) {
       if (!wanted(at)) continue;
       if (!paint || covered[at]) {
@@ -190,8 +197,8 @@ export function serve(prepare: (order: Build) => Promise<Stage>) {
   }
 
   function deliver(step: boolean, cost: number) {
-    copy.getContext('2d')!.drawImage(art, 0, 0);
-    const image = copy.transferToImageBitmap();
+    if (!stage!.whole) copy.getContext('2d')!.drawImage(art, 0, 0);
+    const image = (stage!.whole ? art : copy).transferToImageBitmap();
     send({ id: current, image, size: [stage!.columns * stage!.tile[0], stage!.rows * stage!.tile[1]], step, cost }, [image]);
   }
 
@@ -217,12 +224,14 @@ export function serve(prepare: (order: Build) => Promise<Stage>) {
     tile.ratio = order.ratio;
     tile.width = round(next.tile[0] * order.ratio);
     tile.height = round(next.tile[1] * order.ratio);
-    art.width = copy.width = columns * tile.width;
-    art.height = copy.height = rows * tile.height;
+    art.width = columns * tile.width;
+    art.height = rows * tile.height;
+    [copy.width, copy.height] = next.whole ? [1, 1] : [art.width, art.height];
     fit(pen, tile.width);
     samples = PROBES.map(([a, b]) => [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => [clamp(round(a * w + (i * 1.1 * w) / 6), 0, w - 1), clamp(round(b * h + (j * 1.4 * h) / 10), 0, h - 1)]));
     covered = new Uint8Array(columns * rows);
     rough = new Uint8Array(covered.length);
+    next.cover?.(covered);
     next.step(0);
     cover(next);
     drawAll(next, () => true);

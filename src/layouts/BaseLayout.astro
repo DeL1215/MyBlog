@@ -38,7 +38,7 @@ const Name = isHome ? 'h1' : 'p';
         try { saved = localStorage.getItem('theme'); scene = localStorage.getItem('scene'); } catch {}
         const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        document.documentElement.dataset.scene = scene === 'earths' ? scene : 'pond';
+        document.documentElement.dataset.scene = ['earths', 'ink'].includes(scene) ? scene : 'pond';
       }
     </script>
     <link rel="canonical" href={canonicalURL} />

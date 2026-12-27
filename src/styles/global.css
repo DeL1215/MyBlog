@@ -38,6 +38,9 @@
 /* 兩個地球：白天是天空，夜晚是太空。圖還沒好時先是單色 */
 [data-scene='earths'] { --ground: #a9c0cc; }
 [data-scene='earths'][data-theme='dark'] { --ground: #07090f; }
+/* 水墨鯊魚：白天是紙，夜晚是黑紙白墨 */
+[data-scene='ink'] { --ground: #dcd7c9; }
+[data-scene='ink'][data-theme='dark'] { --ground: #13151a; }
 
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--text); background: var(--ground); font: 400 18px/1.8 'Chocolate Classical Sans', 'PingFang TC', 'Microsoft JhengHei', sans-serif; font-synthesis: none; overflow-wrap: anywhere; }

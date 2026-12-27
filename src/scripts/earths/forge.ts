@@ -367,7 +367,43 @@ export async function makeForge(plate: Plate, first: Dress): Promise<Forge | und
     const [toStill, toNow, toPick] = [frame(still), frame(now), frame(paper, mark, ink)];
     const copying = await program(COPY, {});
     const copyFrom = copying.at('from');
-    const tailor = (dress: Dress) => sew(gpu, plate, dress, { table, now, paper, mark, ink });
+    /** 一份清單在顯示卡裡怎麼排 */
+    const layItems = () => {
+      for (let i = 0; i < 4; i++) {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, 4, gl.FLOAT, false, SIZE * 4, i * 16);
+        gl.vertexAttribDivisor(i, 1);
+      }
+    };
+    const layCrack = () => {
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    };
+    /** 試畫用：一個大小是零的東西，排法和真的一樣 */
+    const dummy = (lay: () => void, draw: () => void) => () => {
+      const [shape, buffer] = [gl.createVertexArray()!, gl.createBuffer()!];
+      gl.bindVertexArray(shape);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, SIZE * 4, gl.STATIC_DRAW);
+      lay();
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      draw();
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(null);
+      gl.deleteVertexArray(shape);
+      gl.deleteBuffer(buffer);
+    };
+    async function tailor(dress: Dress) {
+      const next = await sew(gpu!, plate, dress, { table, now, paper, mark, ink });
+      await gpu!.rehearse(
+        [next.items, toNow, dummy(layItems, () => gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1))],
+        [next.cracking, toNow, dummy(layCrack, () => gl.drawArrays(gl.POINTS, 0, 1))],
+        [next.picking, toPick],
+        [next.printing, null],
+      );
+      return next;
+    }
     let look = await tailor(first);
 
     /** 一份待畫清單；先列的先畫，後面的疊在上面 */
@@ -379,11 +415,7 @@ export async function makeForge(plate: Plate, first: Dress): Promise<Forge | und
       later(() => { gl.deleteVertexArray(shape); gl.deleteBuffer(buffer); });
       gl.bindVertexArray(shape);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      for (let i = 0; i < 4; i++) {
-        gl.enableVertexAttribArray(i);
-        gl.vertexAttribPointer(i, 4, gl.FLOAT, false, SIZE * 4, i * 16);
-        gl.vertexAttribDivisor(i, 1);
-      }
+      layItems();
       gl.bindVertexArray(null);
       return {
         clear() { count = 0; },
@@ -424,8 +456,7 @@ export async function makeForge(plate: Plate, first: Dress): Promise<Forge | und
       gl.bindVertexArray(made.shape);
       gl.bindBuffer(gl.ARRAY_BUFFER, made.buffer);
       gl.bufferData(gl.ARRAY_BUFFER, crack.pixels, gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+      layCrack();
       sent.set(crack, made);
       return made;
     }

@@ -156,6 +156,7 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
       };
     };
     tailor(first)();
+    await gpu.rehearse([picking, toPick], [blurring, toSpare], [washing, toBase], [printing, null]);
     if (gl.getError()) throw new Error('webgl');
     return {
       tailor,

@@ -74,6 +74,12 @@ export function openGpu(width: number, height: number, largest: number) {
     return { unit: slot, made, w, h };
   }
 
+  /** 讓別的事先做；回來時畫布已經重開過的話，就不用再做下去 */
+  async function rest(time: number) {
+    await new Promise((done) => setTimeout(done, time));
+    if (mine !== round) throw new Outdated();
+  }
+
   return {
     gl,
     texture,
@@ -112,13 +118,27 @@ export function openGpu(width: number, height: number, largest: number) {
       }
       gl.linkProgram(made);
       while (parallel && !gl.isContextLost() && !gl.getProgramParameter(made, parallel.COMPLETION_STATUS_KHR)) {
-        await new Promise((done) => setTimeout(done, 8));
-        if (mine !== round) throw new Outdated();
+        await rest(8);
       }
       if (!gl.getProgramParameter(made, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(made) ?? 'program');
       gl.useProgram(made);
       for (const [name, { unit: slot }] of Object.entries(slots)) gl.uniform1i(gl.getUniformLocation(made, name), slot);
       return { made, at: (name: string) => gl.getUniformLocation(made, name) };
+    },
+    /**
+     * 顯示卡第一次用一支程式時還要準備一下，全部擠在同一格就會頓。
+     * 所以先各試畫一個點，中間隔開；畫壞的地方下一格本來就會整張重畫。
+     */
+    async rehearse(...parts: [program: { made: WebGLProgram }, onto: WebGLFramebuffer | null, draw?: () => void][]) {
+      for (const [{ made }, onto, draw] of parts) {
+        await rest(40);
+        gl.viewport(0, 0, 1, 1);
+        gl.useProgram(made);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, onto);
+        if (draw) draw();
+        else gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.flush();
+      }
     },
     /** 收掉時一起清理 */
     later: (clean: () => void) => { rubbish.push(clean); },

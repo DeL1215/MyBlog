@@ -38,6 +38,8 @@ const posts = defineCollection({
     title: z.string(),
     description: z.string(),
     publishedAt: z.coerce.date(),
+    /** 選填：同一個系列的文章在列表裡排在一起 */
+    series: z.string().optional(),
     ...cover,
     draft: z.boolean().default(false),
   }).refine(requireCoverAlt, coverAltError),

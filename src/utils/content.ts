@@ -8,7 +8,10 @@ export async function getWorks() {
 }
 
 export async function getPosts() {
-  return (await getCollection('posts', visible)).sort((a, b) => b.data.publishedAt.valueOf() - a.data.publishedAt.valueOf());
+  const posts = (await getCollection('posts', visible)).sort((a, b) => b.data.publishedAt.valueOf() - a.data.publishedAt.valueOf());
+  // 同一個系列跟著最新的那篇排在一起
+  const lead = (post: (typeof posts)[number]) => (post.data.series ? posts.findIndex(({ data }) => data.series === post.data.series) : posts.indexOf(post));
+  return posts.map((post) => ({ post, at: lead(post) })).sort((a, b) => a.at - b.at).map(({ post }) => post);
 }
 
 /** 作品的時間：有寫 period 就用，沒有就寫成「2026 年 8 月」 */

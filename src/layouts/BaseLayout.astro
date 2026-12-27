@@ -1,7 +1,7 @@
 ---
 import '../styles/global.css';
 import Backdrop from '../components/Backdrop.astro';
-import PondControls from '../components/PondControls.astro';
+import Toolbar from '../components/Toolbar.astro';
 import { siteConfig } from '../config/site';
 import { withBase } from '../utils/paths';
 
@@ -32,12 +32,13 @@ const Name = isHome ? 'h1' : 'p';
     <meta name="description" content={description} />
     <meta name="theme-color" content="#b1d0d1" />
     <script is:inline>
-      // 畫面出現前就決定深淺色，才不會先閃一下白的：選過就照選的，沒選過就跟系統
+      // 畫面出現前就決定深淺色和背景場景，才不會先閃一下：選過就照選的；沒選過深淺色跟系統、背景用池塘
       {
-        let saved;
-        try { saved = localStorage.getItem('theme'); } catch {}
+        let saved, scene;
+        try { saved = localStorage.getItem('theme'); scene = localStorage.getItem('scene'); } catch {}
         const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.documentElement.dataset.scene = scene === 'earths' ? scene : 'pond';
       }
     </script>
     <link rel="canonical" href={canonicalURL} />
@@ -72,6 +73,6 @@ const Name = isHome ? 'h1' : 'p';
       </header>
       <main id="main"><slot /></main>
     </div>
-    <PondControls />
+    <Toolbar />
   </body>
 </html>

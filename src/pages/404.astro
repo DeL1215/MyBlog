@@ -4,6 +4,8 @@ import { withBase } from '../utils/paths';
 ---
 
 <BaseLayout title="找不到頁面" small>
+  <!-- 這頁說的是魚，所以固定用池塘 -->
+  <script is:inline>document.documentElement.dataset.scene = 'pond';</script>
   <section>
     <h1>這裡只有魚</h1>
     <p>這個網址沒有內容，可能已經移除或改名。</p>

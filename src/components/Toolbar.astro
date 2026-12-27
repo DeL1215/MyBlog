@@ -1,0 +1,157 @@
+<div class="controls" role="group" aria-label="背景">
+  <button class="scene" type="button" aria-label="換場景" title="換場景">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3.500h8.500A1.500 1.500 0 0 1 17 5v7M4.500 6.500H12A1.500 1.500 0 0 1 13.500 8v7a1.500 1.500 0 0 1-1.500 1.500H4.500A1.500 1.500 0 0 1 3 15V8a1.500 1.500 0 0 1 1.500-1.500ZM3.300 14l3-3 2 2 1.700-1.500 3.200 3" /></svg>
+  </button>
+  <button class="motion" type="button" aria-pressed="false" aria-label="暫停背景" title="暫停背景" hidden>
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path class="off" d="M7 4.500v11M13 4.500v11" /><path class="on" d="M6.5 4.200v11.600l9-5.800Z" /></svg>
+  </button>
+  <button class="theme" type="button" aria-pressed="false" aria-label="深色模式" title="深色模式">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path class="off" d="M16.2 11.800A6.6 6.6 0 0 1 8.2 3.800a6.6 6.6 0 1 0 8 8Z" /><path class="on" d="M10 6.500a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM10 2v1.500M10 16.500V18M2 10h1.500M16.5 10H18M4.3 4.300l1.1 1.100M14.6 14.600l1.1 1.100M4.3 15.700l1.1-1.100M14.6 5.400l1.1-1.1" /></svg>
+  </button>
+  <button class="view" type="button">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path class="fish" d="M1.800 10C3.800 6.900 6.300 5.400 8.800 5.400c2.900 0 5.100 1.800 6.300 4.600-1.200 2.800-3.400 4.600-6.300 4.600-2.500 0-5-1.500-7-4.600ZM15.100 10l3.300-3.400v6.800ZM5.900 9.200v.01M9.600 8c.8 1.300.8 2.700 0 4" /><path class="globe" d="M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM3.300 8.200c2.500 1.300 4.200.6 5-1.200.6-1.400 0-2.600-.6-3.600M16.800 11.500c-2-1.100-4.300-.7-5 1-.5 1.300-.2 2.900.5 4.100" /><path class="eye" d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5ZM10 7.700a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600Z" /></svg>
+    <span>賞魚</span>
+  </button>
+  <button class="tool" type="button" hidden>
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path class="food" d="M4 9.500h12a6 6 0 0 1-12 0ZM7.500 6.500v.01M10.500 4.500v.01M13 6.800v.01" /><path class="fire" d="M16.800 3.200c-4.300 0-7.300 2-9.300 5.800l3.500 3.500c3.800-2 5.800-5 5.800-9.300ZM7.500 9H4.200l-1.400 2.800 3.500.4M11 12.500v3.300l-2.800 1.400-.4-3.500M5.500 14.500l-2.300 2.300M12.900 7.100v.01" /></svg>
+    <span>餵魚</span>
+  </button>
+</div>
+<p class="hint" role="status"></p>
+
+<script>
+  const root = document.documentElement;
+
+  // 一開始的深淺色由 BaseLayout 的 <head> 決定，這裡負責切換並記住選擇
+  const themeButton = document.querySelector<HTMLButtonElement>('button.theme');
+  const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  function show(theme: string) {
+    root.dataset.theme = theme;
+    themeButton?.setAttribute('aria-pressed', String(theme === 'dark'));
+    if (bar) bar.content = getComputedStyle(root).getPropertyValue('--ground').trim();
+  }
+  show(root.dataset.theme ?? 'light');
+  themeButton?.addEventListener('click', () => {
+    const theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    show(theme);
+    try { localStorage.setItem('theme', theme); } catch { /* 瀏覽器不讓存就只套用這一頁 */ }
+  });
+
+  // 每個場景的說法。工具列左邊的按鈕共用，最右邊的換成這個場景自己的
+  const SCENES: Record<string, { look: string; act: string; hint: string }> = {
+    pond: { look: '賞魚', act: '餵魚', hint: '點水面可以餵魚' },
+    earths: { look: '觀戰', act: '開火', hint: '點星球可以開火' },
+  };
+  const words = () => SCENES[root.dataset.scene ?? 'pond'];
+  const viewLabel = document.querySelector('button.view span');
+  const tool = document.querySelector<HTMLButtonElement>('button.tool');
+  const toolLabel = tool?.querySelector('span');
+  function rename() {
+    if (viewLabel) viewLabel.textContent = root.dataset.view === 'pond' ? '顯示' : words().look;
+    if (toolLabel) toolLabel.textContent = words().act;
+  }
+
+  // 暫停和場景自己的按鈕；系統設定「減少動態效果」時背景本來就不動，兩個都不出現
+  const motion = document.querySelector<HTMLButtonElement>('button.motion');
+  if (motion && tool && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    motion.hidden = tool.hidden = false;
+    motion.addEventListener('click', () => {
+      const paused = root.dataset.motion !== 'paused';
+      root.dataset.motion = paused ? 'paused' : 'playing';
+      motion.setAttribute('aria-pressed', String(paused));
+      tool.disabled = paused;
+    });
+    tool.addEventListener('click', () => {
+      done.add(root.dataset.scene);
+      tell(false);
+      dispatchEvent(new Event('scene-act'));
+    });
+  }
+
+  // 換到下一個場景，下次來也記得
+  document.querySelector('button.scene')?.addEventListener('click', () => {
+    const names = Object.keys(SCENES);
+    const next = names[(names.indexOf(root.dataset.scene ?? 'pond') + 1) % names.length];
+    root.dataset.scene = next;
+    try { localStorage.setItem('scene', next); } catch { /* 瀏覽器不讓存就只套用這一頁 */ }
+  });
+  new MutationObserver(() => {
+    rename();
+    show(root.dataset.theme ?? 'light');
+    tell(watching());
+  }).observe(root, { attributeFilter: ['data-scene'] });
+
+  // 收起內容看背景；回來時停在原本讀到的地方
+  const viewButton = document.querySelector<HTMLButtonElement>('button.view');
+  let reading = 0;
+
+  // 收起內容時提示一次可以點背景；背景停住時點了沒反應，就不提示。那個場景點過之後不再出現
+  const hint = document.querySelector<HTMLElement>('.hint');
+  const done = new Set<string | undefined>();
+  const watching = () => root.dataset.view === 'pond' && !done.has(root.dataset.scene) && !motion?.hidden && root.dataset.motion !== 'paused';
+  let fade = 0;
+  function tell(on: boolean) {
+    clearTimeout(fade);
+    if (!hint) return;
+    if (on) hint.textContent = words().hint;
+    hint.classList.toggle('shown', on);
+    if (on) fade = window.setTimeout(tell, 5000, false);
+  }
+  addEventListener('click', (event) => {
+    if (root.dataset.view !== 'pond' || (event.target instanceof Element && event.target.closest('.controls'))) return;
+    done.add(root.dataset.scene);
+    tell(false);
+  });
+  rename();
+
+  // 往下讀時先收起來，不擋字；往回滑、回到最上面或到底時再出現
+  const controls = document.querySelector<HTMLElement>('.controls');
+  let last = scrollY;
+  const tuck = (away: boolean) => controls?.classList.toggle('away', away);
+  addEventListener('scroll', () => {
+    const y = scrollY;
+    if (y < 40 || y + innerHeight > root.scrollHeight - 40) tuck(false);
+    else if (Math.abs(y - last) < 8) return;
+    else tuck(y > last);
+    last = y;
+  }, { passive: true });
+
+  function look(pond: boolean) {
+    if (pond === (root.dataset.view === 'pond')) return;
+    if (pond) reading = scrollY;
+    root.dataset.view = pond ? 'pond' : 'page';
+    rename();
+    if (!pond) scrollTo({ top: reading, behavior: 'instant' });
+    last = scrollY;
+    tuck(false);
+    tell(watching());
+  }
+  viewButton?.addEventListener('click', () => look(root.dataset.view !== 'pond'));
+  addEventListener('keydown', (event) => { if (event.key === 'Escape') look(false); });
+</script>
+
+<style>
+  /* 橫的一條，固定飄在畫面底部正中間；顏色和板子相反（跟「努力中」一樣），疊在字上面才分得清楚。收起內容時留在原位，再按一次就回來 */
+  .controls { position: fixed; z-index: 1; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%; display: flex; gap: 2px; padding: 5px; border-radius: 27px; background: var(--text); box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 28%, transparent), 0 8px 24px rgb(0 0 0 / 28%); color: var(--surface); transform: translateX(-50%); transition: transform .28s ease; }
+  /* 用鍵盤移到按鈕上時不收 */
+  .away:not(:has(:focus-visible)) { transform: translate(-50%, calc(100% + 60px)); }
+  /* 浮在工具列上方的一句話，不擋點擊 */
+  .hint { position: fixed; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 66px); left: 50%; margin: 0; padding: 4px 16px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text); font-size: 15px; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transform: translateX(-50%); transition: opacity .5s ease, visibility .5s; }
+  .hint.shown { opacity: 1; visibility: visible; }
+  @media (prefers-reduced-motion: reduce) { .controls, .hint { transition: none; } }
+  button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; color: inherit; font: inherit; font-size: 16px; white-space: nowrap; cursor: pointer; }
+  button[hidden] { display: none; }
+  button:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+  button:focus-visible { outline-offset: -2px; }
+  svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  [aria-pressed='false'] .on, [aria-pressed='true'] .off { display: none; }
+  button:disabled { opacity: .4; cursor: default; }
+  /* 場景自己的按鈕，和共用的隔一條線 */
+  .tool { position: relative; margin-left: 13px; }
+  .tool::before { content: ''; position: absolute; top: 10px; left: -8px; width: 1px; height: 24px; background: var(--surface); opacity: .28; }
+  /* 平常是這個場景的圖示（魚或星球），收起內容後換成眼睛 */
+  .eye, :global([data-view='pond']) :is(.fish, .globe), :global([data-scene='pond']) :is(.globe, .fire), :global([data-scene='earths']) :is(.fish, .food) { display: none; }
+  :global([data-view='pond']) .eye { display: inline; }
+  /* 很窄的手機放不下，工具只留圖示 */
+  @media (max-width: 374px) { .tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } button { padding: 0 9px; } }
+</style>

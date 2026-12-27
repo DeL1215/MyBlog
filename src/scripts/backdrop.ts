@@ -34,11 +34,21 @@ const SOLID = 2;
 const encode = (glyph: string, hue: number, tone: number) => (CODE[glyph] * HUES + hue) * TONES + tone;
 const water = makeWater((glyph, tone, colour) => encode(glyph, HUE[colour], tone));
 
-export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, toggle?: HTMLButtonElement | null) {
-  const context = canvas.getContext('2d');
-  if (!context) return;
+/** 一個背景場景。同一時間只有一個醒著，其他的完全不算 */
+export interface Backdrop {
+  show(): void | Promise<void>;
+  hide(): void;
+  pause(on: boolean): void;
+  /** 工具列上這個場景自己的按鈕 */
+  act(): void;
+}
 
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, still: boolean): Backdrop {
+  const context = canvas.getContext('2d')!;
+
+  let awake = true;
+  /** 睡著時視窗大小或深淺色變過，醒來要重做 */
+  let stale = false;
   let paused = still;
   let school: Koi[] = [];
   let shoals: Shoal[] = [];
@@ -412,7 +422,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
         }
       }
     }
-    if (end) context!.putImageData(image, 0, 0, first * tileWidth, top * tileHeight, (end - first) * tileWidth, (bottom - top) * tileHeight);
+    if (end) context.putImageData(image, 0, 0, first * tileWidth, top * tileHeight, (end - first) * tileWidth, (bottom - top) * tileHeight);
     if (panes.length) glaze();
   }
 
@@ -458,7 +468,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     }
     frostPen.putImageData(frostImage, 0, 0);
 
-    const pen = context!;
+    const pen = context;
     pen.imageSmoothingEnabled = true;
     for (const { x, y, width, height, radius } of panes) {
       pen.save();
@@ -484,6 +494,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
 
   function tick(time: number) {
     frame = 0;
+    if (!awake) return;
     // 每秒約二十次，魚游得慢，一格又有 6 像素寬，再快也看不太出來；
     // 電腦跟不上就再降一半。捲動時不等，立刻重畫
     if (!moved && !paused && time - last < (cost > 25 ? 85 : 45)) { request(); return; }
@@ -513,7 +524,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
   }
 
   function request() {
-    frame ||= requestAnimationFrame(tick);
+    if (awake) frame ||= requestAnimationFrame(tick);
   }
 
   function shift() {
@@ -523,6 +534,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
 
   let stockedWidth = innerWidth;
   addEventListener('resize', () => {
+    if (!awake) { stale = true; return; }
     resize();
     springs = springs.filter(({ x, y }) => x < innerWidth && y < innerHeight);
     // 手機捲動時網址列收合只會改變高度，不必重新放魚
@@ -533,6 +545,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
   addEventListener('scroll', shift, { passive: true });
   // 切換深淺色：圖塊換色重做，整張重貼
   new MutationObserver(() => {
+    if (!awake) { stale = true; return; }
     palette = PALETTES[pickTheme()];
     paintBed();
     tiles = [];
@@ -542,24 +555,45 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
   }).observe(root, { attributeFilter: ['data-theme'] });
   new ResizeObserver(shift).observe(document.body);
   addEventListener('click', (event) => {
-    if (paused || (event.target instanceof Element && event.target.closest('.glass, .solid, .controls'))) return;
-    const at = { x: event.clientX, y: event.clientY };
+    if (!awake || paused || (event.target instanceof Element && event.target.closest('.glass, .solid, .controls'))) return;
+    feed({ x: event.clientX, y: event.clientY });
+  });
+  function feed(at: Point) {
     splash(at, 1.7);
     scatter(pellets, at);
-  });
-
-  if (toggle && !still) {
-    toggle.hidden = false;
-    toggle.addEventListener('click', () => {
-      paused = !paused;
-      toggle.setAttribute('aria-pressed', String(paused));
-      request();
-    });
   }
+
   resize();
   stock();
   // 水面從不同的時刻開始，每次打開都不一樣
   clock = Math.random() * 400;
   nextDrop = clock + 2;
   request();
+
+  return {
+    show() {
+      if (awake) return;
+      awake = true;
+      if (stale) {
+        palette = PALETTES[pickTheme()];
+        resize();
+        if (innerWidth !== stockedWidth) stock();
+        stockedWidth = innerWidth;
+        stale = false;
+      }
+      shift();
+    },
+    hide() { awake = false; },
+    pause(on) {
+      paused = on || still;
+      request();
+    },
+    /** 餵魚：灑在沒被卡片和工具列蓋住的水面 */
+    act() {
+      if (paused) return;
+      let at = spot([]);
+      for (let i = 0; i < 8 && at.y > innerHeight - 100; i++) at = spot([]);
+      feed(at);
+    },
+  };
 }

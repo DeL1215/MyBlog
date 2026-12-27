@@ -35,6 +35,10 @@
   --accent: #9ac0ff;
 }
 
+/* 兩個地球：白天是天空，夜晚是太空。圖還沒好時先是單色 */
+[data-scene='earths'] { --ground: #a9c0cc; }
+[data-scene='earths'][data-theme='dark'] { --ground: #07090f; }
+
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--text); background: var(--ground); font: 400 18px/1.8 'Chocolate Classical Sans', 'PingFang TC', 'Microsoft JhengHei', sans-serif; font-synthesis: none; overflow-wrap: anywhere; }
 h1, h2, h3 { margin: 0; font: inherit; }
@@ -44,7 +48,7 @@ a:hover { text-decoration-color: currentColor; }
 
 /* 整站只有一片板子浮在水面上：清單用玻璃，讀得久的內文用實體 */
 .solid { border-radius: 20px; background: var(--surface); box-shadow: var(--solid-edge); }
-/* 玻璃：模糊畫在背景（backdrop.ts 的 glaze）。整片同一個透明度，不做漸層和厚邊，
+/* 玻璃：模糊畫在背景（backdrop.ts 的 glaze、earths/index.ts 的 show）。整片同一個透明度，不做漸層和厚邊，
    只有一圈粗細一致的亮邊，再加上浮在水面的影子 */
 .glass {
   border-radius: 20px; background: var(--glass); box-shadow: var(--glass-edge);

@@ -1,15 +1,52 @@
 <canvas class="lake" aria-hidden="true"></canvas>
-<canvas class="backdrop" aria-hidden="true"></canvas>
+<canvas class="water" aria-hidden="true"></canvas>
+<canvas class="earths" aria-hidden="true"></canvas>
 
 <script>
-  import { startBackdrop } from '../scripts/backdrop';
-  const canvas = document.querySelector<HTMLCanvasElement>('canvas.backdrop');
-  const bed = document.querySelector<HTMLCanvasElement>('canvas.lake');
-  if (canvas && bed) startBackdrop(canvas, bed, document.querySelector<HTMLButtonElement>('button.motion'));
+  import { startPond, type Backdrop } from '../scripts/backdrop';
+
+  // 工具列把選擇寫在 <html> 上（data-scene、data-motion），這裡照著換場景；沒選到的場景連程式都不下載
+  const root = document.documentElement;
+  const find = (name: string) => document.querySelector<HTMLCanvasElement>(`canvas.${name}`)!;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const current = () => root.dataset.scene ?? 'pond';
+  const makers: Record<string, () => Promise<Backdrop>> = {
+    pond: async () => startPond(find('water'), find('lake'), still),
+    earths: async () => (await import('../scripts/earths')).startEarths(find('earths'), still),
+  };
+  const made: Record<string, Promise<Backdrop>> = {};
+  let active: Backdrop | undefined;
+
+  async function change() {
+    const name = current();
+    active?.hide();
+    active = undefined;
+    try {
+      const scene = await (made[name] ??= makers[name]());
+      // 下載的時候可能又切走了
+      if (name !== current()) { scene.hide(); return; }
+      active = scene;
+      scene.pause(root.dataset.motion === 'paused');
+      await scene.show();
+    } catch (error) {
+      // 下載失敗就回到池塘
+      delete made[name];
+      if (name === 'pond') throw error;
+      if (name === current()) root.dataset.scene = 'pond';
+    }
+  }
+  change();
+  new MutationObserver(change).observe(root, { attributeFilter: ['data-scene'] });
+  new MutationObserver(() => active?.pause(root.dataset.motion === 'paused')).observe(root, { attributeFilter: ['data-motion'] });
+  addEventListener('scene-act', () => active?.act());
 </script>
 
 <style>
+  canvas { position: fixed; z-index: -1; top: 0; left: 0; pointer-events: none; }
   /* 湖底的剪紙；程式還沒跑時先是單色的水 */
-  .lake { position: fixed; z-index: -2; top: 0; left: 0; width: 100%; height: 100%; background: var(--water); pointer-events: none; }
-  .backdrop { position: fixed; z-index: -1; top: 0; left: 0; pointer-events: none; }
+  .lake { z-index: -2; width: 100%; height: 100%; background: var(--water); }
+  .earths { width: 100%; height: 100lvh; opacity: 0; transition: opacity .5s ease; }
+  .earths.ready { opacity: 1; }
+  :global([data-scene='pond']) .earths, :global([data-scene='earths']) :is(.lake, .water) { display: none; }
+  @media (prefers-reduced-motion: reduce) { .earths { transition: none; } }
 </style>

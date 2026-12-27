@@ -3,7 +3,7 @@
 
 :root {
   color-scheme: light;
-  --ground: #8bb7be;
+  --ground: #b1d0d1;
   --text: #10181a;
   --muted: #334042;
   --fill: #dbe3e2;
@@ -12,10 +12,10 @@
   --person-text: #fff;
   --person-muted: #a3b1b1;
   --person-link: #8fbcff;
-  --glass: rgb(255 255 255 / 67%);
-  --glass-edge: inset 0 0 0 1.5px rgb(255 255 255 / 75%), 0 0 0 1px rgb(20 62 68 / 12%), 0 12px 32px rgb(14 48 52 / 22%);
+  --glass: rgb(255 255 255 / 72%);
+  --glass-edge: inset 0 0 0 1.5px rgb(255 255 255 / 75%), 0 0 0 1px rgb(20 62 68 / 12%), 0 12px 32px rgb(14 62 72 / 15%);
   --solid-edge: none;
-  --water: #629faa;
+  --water: #80a7b0;
   /* 名次和級別 */
   --accent: #164a9c;
   /* 名字、標題、名次用明體，內容用黑體 */

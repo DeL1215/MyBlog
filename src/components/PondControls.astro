@@ -7,7 +7,7 @@
   </button>
   <button class="view" type="button">
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z" /><circle cx="10" cy="10" r="2.3" /></svg>
-    <span>只看池塘</span>
+    <span>賞魚</span>
   </button>
 </div>
 
@@ -29,7 +29,7 @@
     try { localStorage.setItem('theme', theme); } catch { /* 瀏覽器不讓存就只套用這一頁 */ }
   });
 
-  // 收起內容只看池塘；回來時停在原本讀到的地方
+  // 收起內容賞魚；回來時停在原本讀到的地方
   const viewButton = document.querySelector<HTMLButtonElement>('button.view');
   const label = viewButton?.querySelector('span');
   let reading = 0;
@@ -37,7 +37,7 @@
     if (pond === (root.dataset.view === 'pond')) return;
     if (pond) reading = scrollY;
     root.dataset.view = pond ? 'pond' : 'page';
-    if (label) label.textContent = pond ? '顯示內容' : '只看池塘';
+    if (label) label.textContent = pond ? '顯示內容' : '賞魚';
     if (!pond) scrollTo({ top: reading, behavior: 'instant' });
   }
   viewButton?.addEventListener('click', () => look(root.dataset.view !== 'pond'));

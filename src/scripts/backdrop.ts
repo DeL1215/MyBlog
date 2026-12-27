@@ -39,8 +39,6 @@ export interface Backdrop {
   show(): void | Promise<void>;
   hide(): void;
   pause(on: boolean): void;
-  /** 工具列上這個場景自己的按鈕 */
-  act(): void;
 }
 
 export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, still: boolean): Backdrop {
@@ -556,12 +554,10 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
   new ResizeObserver(shift).observe(document.body);
   addEventListener('click', (event) => {
     if (!awake || paused || (event.target instanceof Element && event.target.closest('.glass, .solid, .controls'))) return;
-    feed({ x: event.clientX, y: event.clientY });
-  });
-  function feed(at: Point) {
+    const at = { x: event.clientX, y: event.clientY };
     splash(at, 1.7);
     scatter(pellets, at);
-  }
+  });
 
   resize();
   stock();
@@ -587,13 +583,6 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
     pause(on) {
       paused = on || still;
       request();
-    },
-    /** 餵魚：灑在沒被卡片和工具列蓋住的水面 */
-    act() {
-      if (paused) return;
-      let at = spot([]);
-      for (let i = 0; i < 8 && at.y > innerHeight - 100; i++) at = spot([]);
-      feed(at);
     },
   };
 }

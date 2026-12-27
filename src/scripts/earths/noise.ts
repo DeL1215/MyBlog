@@ -30,7 +30,10 @@ export const speckle = (column: number, row: number) => value[order[order[column
 
 /** 三維雜訊，0 到 1 */
 export function noise(x: number, y: number, z: number) {
-  const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)];
+  // 每一格畫面要叫上千次，不用陣列解構，省掉回收記憶體的時間
+  const i = Math.floor(x);
+  const j = Math.floor(y);
+  const k = Math.floor(z);
   x -= i;
   y -= j;
   z -= k;
@@ -39,7 +42,10 @@ export function noise(x: number, y: number, z: number) {
   const w = z * z * (3 - 2 * z);
   const a = order[i & 255];
   const b = order[(i + 1) & 255];
-  const [aa, ab, ba, bb] = [order[a + (j & 255)], order[a + ((j + 1) & 255)], order[b + (j & 255)], order[b + ((j + 1) & 255)]];
+  const aa = order[a + (j & 255)];
+  const ab = order[a + ((j + 1) & 255)];
+  const ba = order[b + (j & 255)];
+  const bb = order[b + ((j + 1) & 255)];
   const near = k & 255;
   const far = (k + 1) & 255;
   const layer = (depth: number) => {

@@ -8,12 +8,14 @@ import type { Earth, Scene } from './sky';
 type Vec = [number, number, number];
 type Spot = [number, number];
 interface Shot { who: 0 | 1; from: Spot; to: Spot; bend: [Spot, Spot]; hit: Spot; age: number; speed: number; big: boolean; cut: number; stopped: number; fade: number }
-interface Blast { earth: Earth | null; at: Spot; age: number; big: boolean; seed: number }
+interface Blast { earth: Earth | null; at: Spot; age: number; big: boolean; seed: number; ground?: Ground }
+/** 爆炸點附近的地表：每個像素離中心多遠、紋理多粗；落地時算一次就好 */
+interface Ground { reach: number; left: number; top: number; far: Float32Array; coarse: Float32Array; fine: Float32Array }
 interface Crack { pixels: [at: number, body: number, edge: number, order: number][]; length: number; open: number; hold: number; heal: number; rest: number; age: number; seed: number }
 interface Ship { path: [x: number, y: number, depth: number, side: number, along: number][]; along: number; length: number; who: 0 | 1; speed: number }
 interface Escape { who: 0 | 1; from: Spot; bend: Spot; to: Spot; age: number; speed: number; ambush: number; seed: number; sign: [x: number, y: number, cos: number, sin: number] | null }
 
-const { sin, cos, abs, max, min, exp, floor, hypot, PI, sqrt, atan2 } = Math;
+const { sin, cos, abs, max, min, exp, ceil, floor, hypot, PI, sqrt, atan2 } = Math;
 const random = Math.random;
 /** 集中在中間的亂數，-1 到 1 */
 const centred = () => random() + random() - 1;
@@ -31,7 +33,6 @@ const ember = (t: number): Rgb =>
 /** 傷痕幾秒後完全復原 */
 const HEAL = 9;
 const MOST_SHIPS = 3;
-const MOST_SHOTS = 70;
 
 export function startBattle(scene: Scene) {
   const { width, height, day, small, radius: R, angle, axis, gap, middle, earths, cell: [cellWidth, cellHeight], columns, rows, globe, land, air } = scene;
@@ -63,8 +64,8 @@ export function startBattle(scene: Scene) {
   }
   function blob(cx: number, cy: number, size: number, colour: Rgb, alpha: number) {
     for (let y = floor(cy - size); y <= cy + size; y++) for (let x = floor(cx - size); x <= cx + size; x++) {
-      const d = hypot(x - cx, y - cy) / size;
-      if (d < 1) dab(x, y, colour, alpha * (1 - d * d));
+      const d = ((x - cx) ** 2 + (y - cy) ** 2) / (size * size);
+      if (d < 1) dab(x, y, colour, alpha * (1 - d));
     }
   }
   /** 夾縫的座標換成畫面座標：u 橫越夾縫，v 沿著夾縫 */
@@ -139,12 +140,17 @@ export function startBattle(scene: Scene) {
       if (!open) continue;
       const far = open * (crack.length + 0.2);
       const strength = min(1, open * 5);
+      // 沿著裂縫閃動的火光，同一小段共用
+      const flicker: number[] = [];
       for (const [i, body, edge, order] of crack.pixels) {
         if (far <= order) continue;
         const thin = 1 - min(1, (far - order) / 0.2);
         const [f, l] = [body - thin, edge - thin * 0.8];
         if (l <= 0) continue;
-        if (f > 0) dab(i % width, i / width, ember(0.12 + f * 0.42 + (noise(order * 11 - clock * 0.28, crack.seed, clock * 0.1) - 0.45) * 0.42), strength);
+        if (f > 0) {
+          const part = floor(order * 100);
+          dab(i % width, i / width, ember(0.12 + f * 0.42 + ((flicker[part] ??= noise(part * 0.11 - clock * 0.28, crack.seed, clock * 0.1)) - 0.45) * 0.42), strength);
+        }
         else dab(i % width, i / width, day ? [58, 40, 38] : [10, 6, 8], clamp(l * 1.6) * 0.85 * strength);
       }
     }
@@ -153,12 +159,16 @@ export function startBattle(scene: Scene) {
   // ---- 夾縫：晃動的火光、被吸過去的碎石、閃電 ----
   function glow() {
     const beat = 0.5 + 0.5 * sin(clock * 2.1) * sin(clock * 0.83 + 1);
-    for (let v = -0.62 * R; v < 0.62 * R; v++) {
+    for (let v = -0.62 * R; v < 0.62 * R; v += 2) {
       const wide = (0.06 + 0.3 * (v / R) ** 2) * R;
       const fall = exp(-((v / R / 0.4) ** 2)) * 1.5 * (0.55 + 0.6 * beat);
-      for (let u = -wide; u < wide; u++) {
+      for (let u = -wide; u < wide; u += 2) {
         const f = (noise(u / 9 + 50, v / 16 + clock * 1.7, clock * 1.3) - 0.58) * fall;
-        if (f > 0.05) dab(...across(u, v), ember(0.62 + f * 0.6), f);
+        if (f <= 0.05) continue;
+        // 變化很慢，2×2 個像素算一次
+        const [x, y] = across(u, v);
+        const colour = ember(0.62 + f * 0.6);
+        for (let k = 0; k < 4; k++) dab(x + (k & 1), y + (k >> 1), colour, f);
       }
     }
   }
@@ -212,8 +222,8 @@ export function startBattle(scene: Scene) {
     const far = 0.25 + random() * 0.62;
     return [cos(turn) * far, sin(turn) * far];
   };
-  function fire(who: 0 | 1, big = false, from = onSurface(angle + (who ? PI : 0), 1.25)) {
-    if (shots.length > MOST_SHOTS) return;
+  function fire(who: 0 | 1) {
+    const from = onSurface(angle + (who ? PI : 0), 1.25);
     const [home, away] = [earths[who], earths[who ? 0 : 1]];
     const hit = onSurface(angle + (who ? 0 : PI), 2.1);
     const start: Spot = [home.x + from[0] * R, home.y + from[1] * R];
@@ -221,7 +231,7 @@ export function startBattle(scene: Scene) {
     const curve = (random() - 0.5) * R * 0.9;
     const lift = (0.45 + random() * 0.5) * R;
     shots.push({
-      who, from: start, to: end, hit, age: 0, speed: 1 / (2.5 + random() * 1.5), big: big || random() < 0.12,
+      who, from: start, to: end, hit, age: 0, speed: 1 / (2.5 + random() * 1.5), big: random() < 0.12,
       bend: [[start[0] + from[0] * lift - axis[1] * curve * 0.6, start[1] + from[1] * lift + axis[0] * curve * 0.6], [end[0] + hit[0] * lift - axis[1] * curve, end[1] + hit[1] * lift + axis[0] * curve]],
       // 偶爾有幾發在半空被攔下來
       cut: random() < 0.16 ? 0.42 + random() * 0.2 : 9, stopped: -1, fade: 0,
@@ -250,7 +260,7 @@ export function startBattle(scene: Scene) {
       const front = over ? shot.stopped : now;
       const strength = over ? max(0, 1 - shot.fade / 1.1) : 1;
       // 煙尾越舊越寬越淡
-      const pieces = max(8, floor((0.42 * hypot(shot.to[0] - shot.from[0], shot.to[1] - shot.from[1]) * 1.25) / 2.4));
+      const pieces = max(8, floor((0.42 * hypot(shot.to[0] - shot.from[0], shot.to[1] - shot.from[1]) * 1.25) / 3.2));
       for (let j = pieces; j >= 0; j--) {
         const old = j / pieces;
         const at = front - old * 0.42;
@@ -266,11 +276,31 @@ export function startBattle(scene: Scene) {
       if (shot.age < 0.13) blob(...shot.from, 16 * Z * (1 - shot.age * 5), ember(0.9), 1 - shot.age * 7);
     }
   }
+  function survey(earth: Earth, at: Spot, seed: number, size: number): Ground {
+    const reach = ceil((0.29 * size + 0.03) * R) + 6;
+    const [left, top] = [floor(earth.x + at[0] * R) - reach, floor(earth.y + at[1] * R) - reach];
+    const side = reach * 2 + 1;
+    const [far, coarse, fine] = [new Float32Array(side * side).fill(9), new Float32Array(side * side), new Float32Array(side * side)];
+    const depth = sqrt(max(0, 1 - at[0] ** 2 - at[1] ** 2));
+    for (let j = 0, i = 0; j < side; j++) for (let k = 0; k < side; k++, i++) {
+      const dx = (left + k - earth.x) / R;
+      const dy = (top + j - earth.y) / R;
+      const inside = 1 - dx * dx - dy * dy;
+      if (inside <= 0) continue;
+      const d = sqrt(max(0, 2 - 2 * (dx * at[0] + dy * at[1] + sqrt(inside) * depth)));
+      if (d * R > reach) continue;
+      far[i] = d;
+      coarse[i] = noise(dx * 24 + seed, dy * 24, 3);
+      fine[i] = noise(dx * 70 + seed, dy * 70, 8);
+    }
+    return { reach, left, top, far, coarse, fine };
+  }
   function explode(dt: number) {
     blasts = blasts.filter((blast) => (blast.age += dt) < (blast.earth ? HEAL : 1.1));
     // 傷痕太多時，最舊的提早復原，才不會越積越多
     for (const blast of blasts.slice(0, -34)) blast.age = max(blast.age, HEAL - 3);
-    for (const { earth, at, age, big, seed } of blasts) {
+    for (const blast of blasts) {
+      const { earth, at, age, big, seed } = blast;
       if (!earth) {
         const size = (big ? 40 : 26) * Z * (1 - exp(-age * 5));
         if (size < 1) continue;
@@ -284,20 +314,20 @@ export function startBattle(scene: Scene) {
         continue;
       }
       // 打在地表：餘燼、火球、衝擊波，都貼著球面彎
-      const depth = sqrt(max(0, 1 - at[0] ** 2 - at[1] ** 2));
       const size = big ? 1.05 : 0.62;
       const shock = (0.05 + 0.24 * (1 - exp(-age * 1.9))) * size;
       const ball = 0.085 * size * (1 - exp(-age * 7));
       const scar = 0.13 * size * (1 - exp(-age * 3));
       const reach = (age < 2.2 ? shock + 0.03 : scar * 1.2) * R + 4;
       const [X, Y] = [earth.x + at[0] * R, earth.y + at[1] * R];
+      const ground = (blast.ground ??= survey(earth, at, seed, size));
+      const side = ground.reach * 2 + 1;
       for (let y = max(0, floor(Y - reach)); y < min(height, Y + reach); y++) for (let x = max(0, floor(X - reach)); x < min(width, X + reach); x++) {
-        const [dx, dy] = [(x - earth.x) / R, (y - earth.y) / R];
-        const inside = 1 - dx * dx - dy * dy;
-        if (inside <= 0) continue;
-        const d = sqrt(max(0, 2 - 2 * (dx * at[0] + dy * at[1] + sqrt(inside) * depth)));
-        const coarse = noise(dx * 24 + seed, dy * 24, 3);
-        const fine = noise(dx * 70 + seed, dy * 70, 8);
+        const i = (y - ground.top) * side + x - ground.left;
+        const d = ground.far[i];
+        if (d > 8) continue;
+        const coarse = ground.coarse[i];
+        const fine = ground.fine[i];
         const rough = d * (1.35 - 0.7 * coarse);
         if (rough < scar) {
           const heat = (1 - rough / scar) ** 0.8 * (0.45 + 1.1 * fine);
@@ -459,14 +489,14 @@ export function startBattle(scene: Scene) {
   }
 
   // ---- 開火的節奏 ----
-  let queue: { at: number; who: 0 | 1; big: boolean }[] = [];
-  let idle = 0.6;
+  let idle = 0.2;
+  let turn: 0 | 1 = 0;
   function order(dt: number) {
-    for (const { who, big } of queue.filter(({ at }) => at <= clock)) fire(who, big);
-    queue = queue.filter(({ at }) => at > clock);
     if ((idle -= dt) > 0) return;
-    idle = 1.3 + random() * 1.8;
-    fire(chance());
+    // 兩邊輪流還擊，一直不停
+    idle = 0.3 + random() * 0.6;
+    turn = turn ? 0 : 1;
+    fire(random() < 0.8 ? turn : chance());
   }
 
   return {
@@ -499,22 +529,7 @@ export function startBattle(scene: Scene) {
       touched = new Uint8Array(before.length);
       return dirty;
     },
-    /** 齊射 */
-    salvo() {
-      for (let i = 0; i < 26; i++) queue.push({ at: clock + random() ** 1.2 * 3.6, who: i % 2 ? 1 : 0, big: i > 22 });
-      queue = queue.slice(-80);
-    },
-    /** 點一顆星球：從那裡發射三枚 */
-    tap(x: number, y: number) {
-      for (const earth of earths) {
-        const at: Spot = [(x - earth.x) / R, (y - earth.y) / R];
-        if (hypot(...at) >= 0.96) continue;
-        for (let i = 0; i < 3; i++) fire(earth.side, false, i ? [at[0] + (random() - 0.5) * 0.05, at[1] + (random() - 0.5) * 0.05] : at);
-      }
-    },
     /** 逃生船上的字要寫在哪裡 */
     sign: () => escape?.sign ?? null,
-    /** 給測試看的數量 */
-    count: () => ({ shots: shots.length, blasts: blasts.length, ships: ships.length }),
   };
 }

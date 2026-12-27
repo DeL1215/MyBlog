@@ -38,7 +38,6 @@
   change();
   new MutationObserver(change).observe(root, { attributeFilter: ['data-scene'] });
   new MutationObserver(() => active?.pause(root.dataset.motion === 'paused')).observe(root, { attributeFilter: ['data-motion'] });
-  addEventListener('scene-act', () => active?.act());
 </script>
 
 <style>

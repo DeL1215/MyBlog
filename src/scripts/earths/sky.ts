@@ -2,7 +2,7 @@
  * 兩個地球的靜態底圖：天空、兩顆星球、夾縫的紅光；白天再加上腳下的草地。
  * 夜晚是在太空裡看，白天是站在另一顆星球的地面上抬頭看。
  */
-import { SIDE, SUN, VIEW } from './globe';
+import { cellSize, SIDE, SUN, VIEW } from './globe';
 import { clamp, cloudy, mix, noise, smooth, speckle, type Rgb } from './noise';
 
 const { abs, sin, cos, max, min, exp, floor, ceil, hypot, sqrt } = Math;
@@ -74,7 +74,7 @@ function arrange(width: number, height: number, day: boolean) {
 export function paintScene(width: number, height: number, day: boolean, globes: ImageData): Scene {
   const layout = arrange(width, height, day);
   const { small, radius, axis, gap, middle, earths } = layout;
-  const cell: [number, number] = small ? [5, 8] : [6, 10];
+  const cell = cellSize(width);
   const [columns, rows] = [ceil(width / cell[0]), ceil(height / cell[1])];
   const sun = day ? SUN.day : SUN.night;
 

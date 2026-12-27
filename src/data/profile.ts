@@ -26,7 +26,7 @@ export const certificates: Entry[] = [
 ];
 
 export const jobs: Entry[] = [
-  { name: '補習班打雜 ≈ 不存在' },
+  { name: '補習班打雜' },
 ];
 
 export const education: Entry[] = [

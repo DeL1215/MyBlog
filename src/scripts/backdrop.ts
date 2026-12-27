@@ -1,6 +1,6 @@
 /**
  * ASCII 背景：一池水、幾條錦鯉和一群群小魚苗，水面上漂著睡蓮。
- * 由下往上是：水底的影子、魚、水面的波紋、睡蓮。波紋從魚身上流過，遇到葉子才繞開；點水面有漣漪，附近的魚會游過來。
+ * 由下往上是：水底的影子、魚、水面的波紋、睡蓮，晚上還有螢火蟲。波紋從魚身上流過，遇到葉子才繞開；點水面有漣漪，附近的魚會游過來。
  * 系統設定「減少動態效果」時只畫一張靜止畫面。
  *
  * 省算力的做法：
@@ -12,6 +12,7 @@
 import { HUE, PALETTES } from './palette';
 import { createKoi, plotKoi, plotShadow, swim, type Koi, type Point } from './koi';
 import { addShoals, dart, plotShoal, type Shoal } from './fry';
+import { addFireflies, hover, plotFirefly, type Firefly } from './firefly';
 import { drift, growLilies, plotLily, plotLilyShadow, type Lily } from './lily';
 import { paintLake } from './lake';
 import { makeWater, WAKE, type Ripple, type Spring } from './water';
@@ -40,6 +41,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
   let paused = still;
   let school: Koi[] = [];
   let shoals: Shoal[] = [];
+  let fireflies: Firefly[] = [];
   let lilies: Lily[] = [];
   /** 每片睡蓮上面疊著哪幾片 */
   let overlaps: Lily[][] = [];
@@ -221,6 +223,18 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     if (isKoi(cells[at])) cells[at] -= Math.min(cells[at] % TONES, 5);
   }
 
+  /** 螢火蟲照亮魚或葉子的一格；那裡沒有東西就回傳 false */
+  function warm(x: number, y: number, by: number) {
+    const column = Math.floor(x / cellWidth);
+    const row = Math.floor(y / cellHeight);
+    if (column < 0 || row < 0 || column >= columns || row >= rows) return false;
+    const at = row * columns + column;
+    const hue = hueOf(cells[at]);
+    if (!isKoi(cells[at]) && (hue < HUE.leaf || hue > HUE.withered)) return false;
+    cells[at] += Math.min(TONES - 1 - (cells[at] % TONES), by);
+    return true;
+  }
+
   /** 水面的一筆畫在水裡的東西上：字元用波紋的，底色留著；受光的那側亮、線中間暗 */
   function submerge(cell: number, wave: number) {
     const glyph = Math.floor(wave / TONES / HUES);
@@ -243,8 +257,8 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     return true;
   }
 
-  /** 魚苗要去的地方：盡量挑沒被卡片蓋住、離其他群遠的水面 */
-  function spot(): Point {
+  /** 魚苗和螢火蟲要去的地方：盡量挑沒被卡片蓋住、離 others 遠的水面 */
+  function spot(others: Point[] = shoals.map(({ goal }) => goal)): Point {
     if (moved) measure();
     let best = { x: innerWidth / 2, y: innerHeight / 2 };
     let most = -1;
@@ -254,7 +268,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
         const [column, row] = [Math.floor((place.x + dx) / cellWidth), Math.floor((place.y + dy) / cellHeight)];
         return column < 0 || row < 0 || column >= columns || row >= rows || cover[row * columns + column] === OPEN;
       });
-      const apart = Math.min(600, ...shoals.map(({ goal }) => Math.hypot(goal.x - place.x, goal.y - place.y)));
+      const apart = Math.min(600, ...others.map((other) => Math.hypot(other.x - place.x, other.y - place.y)));
       if (around && apart > most) [most, best] = [apart, place];
     }
     return best;
@@ -344,6 +358,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     for (let at = 0; at < cells.length; at++) if (pool[at] && cells[at] !== pool[at]) cells[at] = submerge(cells[at], pool[at]);
     // 睡蓮在水面上，蓋住從下面游過的魚
     for (const [i, lily] of lilies.entries()) plotLily(lily, overlaps[i], cellWidth, cellHeight, put);
+    if (pickTheme() === 'dark') for (const fly of fireflies) plotFirefly(fly, innerWidth < 700 ? 0.8 : 1, cellWidth, cellHeight, put, warm);
 
     if (panes.length) haze.fill(0);
     let [first, end, top, bottom] = [columns, 0, rows, 0];
@@ -432,6 +447,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     for (let i = 0; i < 300; i++) swim(school, 0.05, width, height);
     shoals = [];
     addShoals(shoals, Math.max(1, Math.min(3, Math.round((width * height) / 430000))), width < 700 ? 0.8 : 1, spot);
+    fireflies = addFireflies(Math.max(6, Math.min(16, Math.round((width * height) / 105000))), spot);
   }
 
   function tick(time: number) {
@@ -456,6 +472,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
       if (food && (food.left -= dt) < 0) food = undefined;
       swim(school, dt, innerWidth, innerHeight, food);
       dart(shoals, dt, clock, school, ripples, spot);
+      hover(fireflies, dt, clock, spot);
       drift(lilies, dt, clock, school, ripples, pass === 0);
     }
     draw();

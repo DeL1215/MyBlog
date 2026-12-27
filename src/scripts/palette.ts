@@ -1,7 +1,7 @@
 /** 低彩度的池塘配色。每色從 dark（第 0 階）到 light，fill 是字元底下那層淡色的不透明度；有 veil 的是半透明的水面底紋，階數決定濃淡。 */
 interface Ink { dark: number[]; light: number[]; fill: number; veil?: number }
 
-export const HUE = { none: 0, water: 1, shadow: 2, white: 3, red: 4, black: 5, gold: 6, fin: 7, indigo: 8, moss: 9, foam: 10, leaf: 11, pink: 12, withered: 13, glint: 14, dusk: 15 };
+export const HUE = { none: 0, water: 1, shadow: 2, white: 3, red: 4, black: 5, gold: 6, fin: 7, indigo: 8, moss: 9, foam: 10, leaf: 11, pink: 12, withered: 13, glint: 14, dusk: 15, ember: 16, halo: 17, haze: 18, mist: 19, gleam: 20 };
 
 const DAY: Ink[] = [
   { dark: [0, 0, 0], light: [0, 0, 0], fill: 0 },
@@ -24,6 +24,12 @@ const DAY: Ink[] = [
   // 水面底紋：受光的和背光的
   { dark: [255, 255, 250], light: [255, 255, 250], fill: 0, veil: 0.42 },
   { dark: [22, 112, 142], light: [22, 112, 142], fill: 0, veil: 0.3 },
+  // 螢火蟲：蟲、由亮到暗三圈光暈、水面倒影（只有晚上用到）
+  { dark: [150, 146, 84], light: [255, 250, 206], fill: 0.9 },
+  { dark: [246, 220, 134], light: [246, 220, 134], fill: 0.62 },
+  { dark: [230, 198, 112], light: [230, 198, 112], fill: 0.3 },
+  { dark: [206, 184, 118], light: [206, 184, 118], fill: 0.12 },
+  { dark: [104, 98, 70], light: [246, 226, 150], fill: 0 },
 ];
 
 /** 夜晚的池塘：順序和 DAY 相同。水波是月光的銀藍，第 0 階最亮，越淡越沉進水裡 */
@@ -45,6 +51,12 @@ const NIGHT: Ink[] = [
   // 水面底紋：受光的和背光的
   { dark: [176, 194, 232], light: [176, 194, 232], fill: 0, veil: 0.5 },
   { dark: [2, 5, 16], light: [2, 5, 16], fill: 0, veil: 0.7 },
+  // 螢火蟲：蟲、由亮到暗三圈光暈、水面倒影（只有晚上用到）
+  { dark: [150, 146, 84], light: [255, 250, 206], fill: 0.9 },
+  { dark: [246, 220, 134], light: [246, 220, 134], fill: 0.62 },
+  { dark: [230, 198, 112], light: [230, 198, 112], fill: 0.3 },
+  { dark: [206, 184, 118], light: [206, 184, 118], fill: 0.12 },
+  { dark: [104, 98, 70], light: [246, 226, 150], fill: 0 },
 ];
 
 export const PALETTES = { light: DAY, dark: NIGHT };

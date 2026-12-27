@@ -15,7 +15,7 @@ export const competitions: Entry[] = [
   { date: '大一', name: 'AI CUP 2026', note: '太陽能板瑕疵檢測與根因分析', detail: '前 10%' },
   { date: '高三', name: '專題競賽', note: '大安高工資訊科', detail: '第二名' },
   { date: '高二', name: '全國技能競賽', note: '商務軟體設計', detail: '全國第三名' },
-  { date: '高二', name: '全國技能競賽北區分區賽', note: '商務軟體設計', detail: '北區第二名' },
+  { date: '高二', name: '全國技能競賽', note: '北區賽、商務軟體設計', detail: '北區第二名' },
 ];
 
 export const certificates: Entry[] = [

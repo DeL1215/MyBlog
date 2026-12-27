@@ -6,7 +6,7 @@
     <svg viewBox="0 0 20 20" aria-hidden="true"><path class="off" d="M16.2 11.800A6.6 6.6 0 0 1 8.2 3.800a6.6 6.6 0 1 0 8 8Z" /><path class="on" d="M10 6.500a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM10 2v1.500M10 16.500V18M2 10h1.500M16.5 10H18M4.3 4.300l1.1 1.100M14.6 14.600l1.1 1.100M4.3 15.700l1.1-1.100M14.6 5.400l1.1-1.1" /></svg>
   </button>
   <button class="view" type="button">
-    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z" /><circle cx="10" cy="10" r="2.3" /></svg>
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path class="fish" d="M1.800 10C3.800 6.900 6.300 5.400 8.800 5.400c2.900 0 5.100 1.800 6.300 4.600-1.200 2.800-3.400 4.600-6.300 4.600-2.500 0-5-1.500-7-4.600ZM15.100 10l3.300-3.400v6.800ZM5.900 9.200v.01M9.600 8c.8 1.300.8 2.700 0 4" /><path class="eye" d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5ZM10 7.700a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600Z" /></svg>
     <span>賞魚</span>
   </button>
 </div>
@@ -33,12 +33,27 @@
   const viewButton = document.querySelector<HTMLButtonElement>('button.view');
   const label = viewButton?.querySelector('span');
   let reading = 0;
+
+  // 往下讀時先收起來，不擋字；往回滑、回到最上面或到底時再出現
+  const controls = document.querySelector<HTMLElement>('.controls');
+  let last = scrollY;
+  const tuck = (away: boolean) => controls?.classList.toggle('away', away);
+  addEventListener('scroll', () => {
+    const y = scrollY;
+    if (y < 40 || y + innerHeight > root.scrollHeight - 40) tuck(false);
+    else if (Math.abs(y - last) < 8) return;
+    else tuck(y > last);
+    last = y;
+  }, { passive: true });
+
   function look(pond: boolean) {
     if (pond === (root.dataset.view === 'pond')) return;
     if (pond) reading = scrollY;
     root.dataset.view = pond ? 'pond' : 'page';
-    if (label) label.textContent = pond ? '返回' : '賞魚';
+    if (label) label.textContent = pond ? '顯示' : '賞魚';
     if (!pond) scrollTo({ top: reading, behavior: 'instant' });
+    last = scrollY;
+    tuck(false);
   }
   viewButton?.addEventListener('click', () => look(root.dataset.view !== 'pond'));
   addEventListener('keydown', (event) => { if (event.key === 'Escape') look(false); });
@@ -46,11 +61,17 @@
 
 <style>
   /* 橫的一條，固定飄在畫面底部正中間；顏色和板子相反（跟「努力中」一樣），疊在字上面才分得清楚。賞魚時留在原位，再按一次就回來 */
-  .controls { position: fixed; z-index: 1; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%; display: flex; gap: 2px; padding: 5px; border-radius: 27px; background: var(--text); box-shadow: 0 8px 24px rgb(0 0 0 / 28%); color: var(--surface); transform: translateX(-50%); }
+  .controls { position: fixed; z-index: 1; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%; display: flex; gap: 2px; padding: 5px; border-radius: 27px; background: var(--text); box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 28%, transparent), 0 8px 24px rgb(0 0 0 / 28%); color: var(--surface); transform: translateX(-50%); transition: transform .28s ease; }
+  /* 用鍵盤移到按鈕上時不收 */
+  .away:not(:has(:focus-visible)) { transform: translate(-50%, calc(100% + 60px)); }
+  @media (prefers-reduced-motion: reduce) { .controls { transition: none; } }
   button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; color: inherit; font: inherit; font-size: 16px; white-space: nowrap; cursor: pointer; }
   button[hidden] { display: none; }
   button:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
   button:focus-visible { outline-offset: -2px; }
   svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   [aria-pressed='false'] .on, [aria-pressed='true'] .off { display: none; }
+  /* 平常是魚，賞魚時換成眼睛 */
+  .eye, :global([data-view='pond']) .fish { display: none; }
+  :global([data-view='pond']) .eye { display: inline; }
 </style>

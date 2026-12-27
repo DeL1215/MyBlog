@@ -34,7 +34,7 @@
   });
 
   // 每個場景收起內容的說法
-  const SCENES: Record<string, string> = { pond: '賞魚', earths: '觀戰' };
+  const SCENES: Record<string, string> = { pond: '賞魚', earths: '觀星' };
   const viewLabel = document.querySelector('button.view span');
   function rename() {
     if (viewLabel) viewLabel.textContent = root.dataset.view === 'pond' ? '顯示' : SCENES[root.dataset.scene ?? 'pond'];

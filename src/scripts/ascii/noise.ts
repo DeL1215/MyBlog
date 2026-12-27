@@ -1,4 +1,4 @@
-/** 兩個地球共用的數學：烘圖工具（tools/bake-earths.mjs）和網頁都用這一份，亂數固定，算出來才會一樣 */
+/** ASCII 場景共用的數學：烘圖工具（tools/bake-earths.mjs）和網頁都用這一份，亂數固定，算出來才會一樣 */
 export type Rgb = [number, number, number];
 
 export const clamp = (v: number, low = 0, high = 1) => (v < low ? low : v > high ? high : v);

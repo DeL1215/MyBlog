@@ -4,7 +4,7 @@
  * 每張圖左半是我們的地球、右半是另一顆；白天和夜晚各一張。地形和雲都是算出來的，不是照片。
  */
 import sharp from 'sharp';
-import { clamp, cloudy, mix, ridged, smooth } from '../src/scripts/earths/noise.ts';
+import { clamp, cloudy, mix, ridged, smooth } from '../src/scripts/ascii/noise.ts';
 import { CLOUDS, SIDE, SUN, VIEW } from '../src/scripts/earths/globe.ts';
 
 /** 各大陸的輪廓：經度、緯度輪流排 */

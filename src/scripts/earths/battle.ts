@@ -2,7 +2,7 @@
  * 兩個地球上會動的東西：導彈、爆炸、地表的裂縫、閃電、碎石、飛船和逃生船。
  * 全部畫在一份像素上，畫過的格子記在 touched；下一次先還原成底圖再重畫，所以被打到的地方會自己復原。
  */
-import { clamp, mix, noise, smooth, type Rgb } from './noise';
+import { clamp, mix, noise, smooth, type Rgb } from '../ascii/noise';
 import type { Earth, Scene } from './sky';
 
 type Vec = [number, number, number];

@@ -3,7 +3,7 @@
  * 夜晚是在太空裡看，白天是站在另一顆星球的地面上抬頭看。
  */
 import { cellSize, SIDE, SUN, VIEW } from './globe';
-import { clamp, cloudy, mix, noise, smooth, speckle, type Rgb } from './noise';
+import { clamp, cloudy, mix, noise, smooth, speckle, type Rgb } from '../ascii/noise';
 
 const { abs, sin, cos, max, min, exp, floor, ceil, hypot, sqrt } = Math;
 

@@ -15,6 +15,7 @@ import { addShoals, dart, plotShoal, type Shoal } from './fry';
 import { float, plotCrumbShadow, plotPellet, scatter, type Pellet } from './feed';
 import { addFireflies, hover, plotFirefly, type Firefly } from './firefly';
 import { drift, growLilies, plotLily, plotLilyShadow, type Lily } from './lily';
+import { aside } from './ascii/aside';
 import { paintLake } from './lake';
 import { makeWater, WAKE, type Ripple, type Spring } from './water';
 
@@ -46,13 +47,7 @@ export interface Backdrop {
 export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, still: boolean): Backdrop {
   const context = canvas.getContext('2d')!;
 
-  let awake = true;
-  /** 睡著時視窗大小變過，醒來要重做 */
-  let stale = false;
-  /** 睡著時只有深淺色變過 */
-  let faded = false;
-  /** 還沒畫過 */
-  let fresh = true;
+  let awake = false;
   let paused = still;
   let school: Koi[] = [];
   let shoals: Shoal[] = [];
@@ -80,12 +75,17 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
   let tileHeight = 0;
   const root = document.documentElement;
   const pickTheme = (): 'dark' | 'light' => (root.dataset.theme === 'dark' ? 'dark' : 'light');
-  let dressed: 'dark' | 'light' = pickTheme();
-  let palette = PALETTES[dressed];
+  const sizeNow = () => [innerWidth, innerHeight, devicePixelRatio].join();
+  let palette = PALETTES[pickTheme()];
+  /** 格子和魚是照多大的視窗排的 */
+  let sized = '';
+  /** 現在鋪著的湖底是哪一張 */
+  let laid = '';
+  const wanted = () => `${pickTheme()} ${sizeNow()}`;
   /** 湖底縮成很小的一張，放大後是模糊的，給玻璃卡片用 */
   const haziness = document.createElement('canvas');
   /** 畫過的湖底留著，切換深淺色時不用重畫 */
-  let lakes: Partial<Record<'dark' | 'light', ImageData>> = {};
+  let lakes: Partial<Record<'dark' | 'light', Promise<ImageBitmap>>> = {};
   let lakeSize = '';
   let tiles: Uint32Array[] = [];
   let shapes: Uint8Array[] = [];
@@ -119,6 +119,7 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
   let shown = new Uint16Array();
 
   function resize() {
+    sized = sizeNow();
     ratio = Math.min(devicePixelRatio, 2);
     tileWidth = Math.round(6 * ratio);
     tileHeight = Math.round(10 * ratio);
@@ -146,24 +147,48 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
     moved = true;
     cells = new Uint16Array(columns * rows);
     shown = new Uint16Array(columns * rows);
-    paintBed();
     makeTiles();
     lilies = growLilies(innerWidth, innerHeight);
     overlaps = lilies.map((lily, i) => lilies.slice(i + 1).filter(({ home, radius }) => Math.hypot(home.x - lily.home.x, home.y - lily.home.y) < radius + lily.radius + 20));
   }
 
-  function paintBed() {
-    const size = [innerWidth, innerHeight, ratio].join();
-    if (size !== lakeSize) [lakeSize, lakes] = [size, {}];
-    const lake = (lakes[dressed] ??= paintLake(dressed, innerWidth, innerHeight, ratio));
+  /** 拿一張現在這個大小的湖底；沒有就請另一條執行緒畫 */
+  function lakeOf(theme: 'dark' | 'light') {
+    if (lakeSize !== sizeNow()) {
+      for (const old of Object.values(lakes)) old.then((lake) => lake.close(), () => {});
+      [lakeSize, lakes] = [sizeNow(), {}];
+    }
+    const size = [theme, innerWidth, innerHeight, Math.min(devicePixelRatio, 2)] as const;
+    return (lakes[theme] ??= aside<ImageBitmap>(new Worker(new URL('./lake-painter.ts', import.meta.url), { type: 'module' }), size)
+      .catch(() => createImageBitmap(paintLake(...size))));
+  }
+
+  /** 鋪上湖底，字元的顏色也跟著換，整張重貼 */
+  function lay(lake: ImageBitmap | ImageData) {
+    laid = wanted();
     bed.width = lake.width;
     bed.height = lake.height;
-    bed.getContext('2d')!.putImageData(lake, 0, 0);
+    const under = bed.getContext('2d')!;
+    if (lake instanceof ImageData) under.putImageData(lake, 0, 0);
+    else under.drawImage(lake, 0, 0);
     haziness.width = Math.ceil(innerWidth / 36);
     haziness.height = Math.ceil(innerHeight / 36);
     const pen = haziness.getContext('2d')!;
     pen.imageSmoothingQuality = 'high';
     pen.drawImage(bed, 0, 0, haziness.width, haziness.height);
+    palette = PALETTES[pickTheme()];
+    tiles = [];
+    tints = [];
+    shown.fill(0xffff);
+  }
+
+  /** 湖底跟上現在的深淺色和大小；畫好之前舊的照舊 */
+  async function relay() {
+    while (laid !== wanted()) {
+      const want = wanted();
+      const lake = await lakeOf(pickTheme());
+      if (want === wanted() && laid !== want) lay(lake);
+    }
   }
 
   function makeTiles() {
@@ -410,7 +435,7 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
     for (const [i, lily] of lilies.entries()) plotLily(lily, overlaps[i], cellWidth, cellHeight, put);
     // 飼料蓋在魚和葉子上面
     for (const pellet of pellets) plotPellet(pellet, cellWidth, speck);
-    if (pickTheme() === 'dark') for (const fly of fireflies) plotFirefly(fly, innerWidth < 700 ? 0.8 : 1, cellWidth, cellHeight, put, warm);
+    if (palette === PALETTES.dark) for (const fly of fireflies) plotFirefly(fly, innerWidth < 700 ? 0.8 : 1, cellWidth, cellHeight, put, warm);
 
     if (panes.length) haze.fill(0);
     let [first, end, top, bottom] = [columns, 0, rows, 0];
@@ -542,27 +567,23 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
     request();
   }
 
-  let stockedWidth = innerWidth;
-  addEventListener('resize', () => {
-    if (!awake) { stale = true; return; }
+  let stockedWidth = 0;
+  /** 照現在的視窗排格子；手機捲動時網址列收合只會改變高度，不必重新放魚 */
+  function fit() {
     resize();
     springs = springs.filter(({ x, y }) => x < innerWidth && y < innerHeight);
-    // 手機捲動時網址列收合只會改變高度，不必重新放魚
     if (innerWidth !== stockedWidth) stock();
     stockedWidth = innerWidth;
+  }
+  addEventListener('resize', () => {
+    if (!awake) return;
+    fit();
     request();
+    relay().then(shift);
   });
   addEventListener('scroll', shift, { passive: true });
   // 切換深淺色
-  new MutationObserver(() => {
-    // 重新設成一樣的值也會通知，不要白做
-    if (pickTheme() === dressed) return;
-    dressed = pickTheme();
-    if (awake) {
-      dye();
-      shift();
-    } else faded = true;
-  }).observe(root, { attributeFilter: ['data-theme'] });
+  new MutationObserver(() => { if (awake && laid !== wanted()) relay().then(shift); }).observe(root, { attributeFilter: ['data-theme'] });
   new ResizeObserver(shift).observe(document.body);
   addEventListener('click', (event) => {
     if (!awake || paused || (event.target instanceof Element && event.target.closest('.glass, .solid, .controls'))) return;
@@ -571,45 +592,47 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
     scatter(pellets, at);
   });
 
-  /** 圖塊換色重做，整張重貼 */
-  function dye() {
-    palette = PALETTES[dressed];
-    paintBed();
-    tiles = [];
-    tints = [];
-    shown.fill(0xffff);
-  }
-  /** 睡著時視窗大小或深淺色變過，重做一次 */
-  function refresh() {
-    fresh = false;
-    if (faded && !stale) dye();
-    faded = false;
-    if (!stale) return;
-    stale = false;
-    palette = PALETTES[dressed];
-    resize();
-    if (innerWidth !== stockedWidth) stock();
-    stockedWidth = innerWidth;
+  /** 睡著時視窗大小或深淺色變過，就跟上。一次只做一點，正在動的場景才不會頓 */
+  const rest = () => new Promise((done) => setTimeout(done, 30));
+  let catching: Promise<void> | undefined;
+  const behind = () => sized !== sizeNow() || laid !== wanted();
+  function catchUp() {
+    return (catching ??= (async () => {
+      while (behind()) {
+        await relay();
+        if (sized !== sizeNow()) {
+          await rest();
+          fit();
+        }
+      }
+      await rest();
+      if (!awake) draw();
+    })().finally(() => { catching = undefined; }));
   }
 
-  resize();
-  stock();
   // 水面從不同的時刻開始，每次打開都不一樣
   clock = Math.random() * 400;
   nextDrop = clock + 2;
-  request();
 
   return {
-    show() {
+    async show() {
       if (awake) return;
+      if (!root.dataset.backdrop && !sized) {
+        // 剛打開網頁，畫面上還沒有東西在動：直接畫，湖底才不會晚一步冒出來
+        fit();
+        const lake = paintLake(pickTheme(), innerWidth, innerHeight, ratio);
+        lay(lake);
+        lakeSize = sizeNow();
+        lakes = { [pickTheme()]: createImageBitmap(lake) };
+      }
+      while (behind()) await catchUp();
       awake = true;
-      refresh();
       shift();
+      // 另一種深淺色的湖底也先畫好
+      setTimeout(() => { if (awake) lakeOf(pickTheme() === 'dark' ? 'light' : 'dark'); }, 2500);
     },
-    warm() {
-      if (awake || !(stale || faded || fresh)) return;
-      refresh();
-      draw();
+    async warm() {
+      if (!awake && behind()) await catchUp();
     },
     hide() { awake = false; },
     pause(on) {

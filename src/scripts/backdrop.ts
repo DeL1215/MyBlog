@@ -510,7 +510,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
   }).observe(root, { attributeFilter: ['data-theme'] });
   new ResizeObserver(shift).observe(document.body);
   addEventListener('click', (event) => {
-    if (paused || (event.target instanceof Element && event.target.closest('.glass, .solid'))) return;
+    if (paused || (event.target instanceof Element && event.target.closest('.glass, .solid, .controls'))) return;
     ripples.push({ x: event.clientX, y: event.clientY, age: 0, strength: 1.7 });
     food = { x: event.clientX, y: event.clientY, left: 6 };
   });

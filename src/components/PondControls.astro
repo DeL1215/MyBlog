@@ -1,4 +1,4 @@
-<div class="controls glass" role="group" aria-label="池塘">
+<div class="controls" role="group" aria-label="池塘">
   <button class="motion" type="button" aria-pressed="false" aria-label="暫停背景" title="暫停背景" hidden>
     <svg viewBox="0 0 20 20" aria-hidden="true"><path class="off" d="M7 4.500v11M13 4.500v11" /><path class="on" d="M6.5 4.200v11.600l9-5.800Z" /></svg>
   </button>
@@ -37,7 +37,7 @@
     if (pond === (root.dataset.view === 'pond')) return;
     if (pond) reading = scrollY;
     root.dataset.view = pond ? 'pond' : 'page';
-    if (label) label.textContent = pond ? '顯示內容' : '賞魚';
+    if (label) label.textContent = pond ? '返回' : '賞魚';
     if (!pond) scrollTo({ top: reading, behavior: 'instant' });
   }
   viewButton?.addEventListener('click', () => look(root.dataset.view !== 'pond'));
@@ -45,16 +45,12 @@
 </script>
 
 <style>
-  /* 放在水面的左下角，跟內容分開，也不擋睡蓮 */
-  .controls { position: fixed; z-index: 1; bottom: 28px; left: min(60vw + 28px, 1292px); display: flex; gap: 2px; padding: 5px; border-radius: 27px; color: var(--text); }
+  /* 橫的一條，固定飄在畫面底部正中間；顏色和板子相反（跟「努力中」一樣），疊在字上面才分得清楚。賞魚時留在原位，再按一次就回來 */
+  .controls { position: fixed; z-index: 1; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%; display: flex; gap: 2px; padding: 5px; border-radius: 27px; background: var(--text); box-shadow: 0 8px 24px rgb(0 0 0 / 28%); color: var(--surface); transform: translateX(-50%); }
   button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; color: inherit; font: inherit; font-size: 16px; white-space: nowrap; cursor: pointer; }
   button[hidden] { display: none; }
-  button:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+  button:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
   button:focus-visible { outline-offset: -2px; }
   svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   [aria-pressed='false'] .on, [aria-pressed='true'] .off { display: none; }
-  /* 手機放在最上面那段水面，跟著頁面捲走，不擋內容 */
-  @media (max-width: 960px) {
-    .controls { position: absolute; top: 16px; right: 16px; bottom: auto; left: auto; }
-  }
 </style>

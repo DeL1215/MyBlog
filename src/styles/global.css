@@ -8,7 +8,7 @@
   --muted: #334042;
   --fill: #dbe3e2;
   --surface: #fff;
-  --glass: rgb(255 255 255 / 72%);
+  --glass: rgb(255 255 255 / 84%);
   --glass-edge: inset 0 0 0 1.5px rgb(255 255 255 / 75%), 0 0 0 1px rgb(20 62 68 / 12%), 0 12px 32px rgb(14 62 72 / 15%);
   --solid-edge: none;
   --water: #80a7b0;
@@ -16,6 +16,8 @@
   --accent: #164a9c;
   /* 名字、標題、名次用明體，內容用黑體 */
   --serif: 700 1em/1.4 'Noto Serif TC', 'PMingLiU', serif;
+  /* 板子的寬度；左右至少各留 90px 給水面 */
+  --sheet: min(max(58vw, 800px), 100vw - 180px, 1240px);
 }
 
 /* 夜晚的池塘：墨黑的水，左上有月光。玻璃也變成黑的 */
@@ -26,7 +28,7 @@
   --muted: #b9bdc8;
   --fill: #20232b;
   --surface: #0e0f13;
-  --glass: rgb(7 8 11 / 70%);
+  --glass: rgb(7 8 11 / 82%);
   --glass-edge: inset 0 0 0 1.5px rgb(226 234 255 / 20%), 0 0 0 1px rgb(0 0 0 / 40%), 0 14px 34px rgb(0 0 0 / 45%);
   --solid-edge: inset 0 0 0 1px rgb(226 234 255 / 12%), 0 14px 34px rgb(0 0 0 / 40%);
   --water: #15223a;
@@ -49,10 +51,11 @@ a:hover { text-decoration-color: currentColor; }
 }
 @media (prefers-reduced-transparency: reduce) { .glass { background: var(--surface); } }
 
-/* 左邊六成是內容，右邊四成留給池塘 */
-.page { width: calc(60vw - 24px); max-width: 1240px; min-height: calc(100vh - 48px); margin: 24px 0 24px 24px; padding: 26px 40px 40px; }
+/* 內容放在正中間，兩邊留一樣寬的水面；底下留給飄著的工具列，最後幾行才不會被蓋住 */
+html { scroll-padding-bottom: 90px; }
+.page { width: var(--sheet); min-height: calc(100vh - 122px); margin: 24px auto 98px; padding: 26px 40px 40px; }
 main { min-width: 0; container-type: inline-size; }
-.person { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 30px; align-items: center; margin-bottom: 14px; }
+.person { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 30px; align-items: center; margin-bottom: 18px; }
 .portrait { position: relative; grid-row: 1 / 3; width: 136px; height: 136px; border-radius: 50%; background: var(--fill); }
 .portrait img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 /* 狀態：小對話框加兩顆圓點，顏色和板子相反 */
@@ -79,7 +82,7 @@ section > :is(h1, h2) { margin-bottom: 6px; font: var(--serif); font-size: 25px;
 
 /* 手機與平板：上面一段水面看魚，內容從下面接上來，頭像跨在水邊 */
 @media (max-width: 960px) {
-  .page { width: auto; min-height: 0; margin: 84px 16px 120px; padding: 24px 22px 32px; }
+  .page { width: auto; min-height: 0; margin: 56px 16px 120px; padding: 24px 22px 32px; }
   .home { margin-top: 210px; padding-top: 0; }
   .person { gap: 0 18px; margin-bottom: 32px; }
   .home .portrait { grid-row: 1; width: 108px; height: 108px; margin-top: -36px; }

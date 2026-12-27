@@ -50,7 +50,7 @@ const posts = (await getPosts()).map((post) => ({
 
 <style>
   /* 作品佔滿一整排，其餘兩兩並排，中間只靠留白分開 */
-  .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 36px; }
+  .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 32px; }
   #works { grid-column: 1 / -1; }
   /* 按鈕和標題同一排，下面的比賽才能早點出現 */
   .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }

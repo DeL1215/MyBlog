@@ -5,7 +5,7 @@ interface Props {
   title: string;
   id?: string;
   items: Entry[];
-  /** 右側文字怎麼呈現：rank 是名次，level 是級別，都用藍色明體，不填就是一般說明 */
+  /** 名稱後面的文字怎麼呈現：rank 是名次，level 是級別，都用藍色明體，不填就是一般說明 */
   emphasis?: 'rank' | 'level';
 }
 
@@ -20,11 +20,9 @@ const { title, id, items, emphasis } = Astro.props;
         <li>
           {item.date && <span class="date">{item.date}</span>}
           <span class="body">
-            <span class="name">
-              {item.url ? <a href={item.url}>{item.name}</a> : item.name}
-              {item.note && <span class="note">{item.note}</span>}
-            </span>
+            <span class="name">{item.url ? <a href={item.url}>{item.name}</a> : item.name}</span>
             {item.detail && <span class:list={['detail', emphasis]}>{item.detail}</span>}
+            {item.note && <span class="note">{item.note}</span>}
           </span>
         </li>
       ))}
@@ -34,20 +32,19 @@ const { title, id, items, emphasis } = Astro.props;
 
 <style>
   ul { margin: 0; padding: 0; list-style: none; }
-  li { display: flex; align-items: baseline; padding: 4px 0; }
-  .date { flex: 0 0 auto; min-width: 32px; margin-right: 12px; color: var(--muted); font-size: 15px; }
+  li { display: flex; align-items: baseline; padding: 5px 0; }
+  .date { flex: 0 0 auto; min-width: 36px; margin-right: 12px; color: var(--muted); font-size: 15px; }
   .name { font-size: 18px; line-height: 1.6; text-wrap: balance; }
-  .note { display: block; color: var(--muted); font-size: 15px; line-height: 1.5; }
-  .body { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 0 12px; }
-  .detail { flex: none; max-width: 50%; color: var(--muted); font-size: 16px; }
+  .note { flex-basis: 100%; color: var(--muted); font-size: 15px; line-height: 1.5; }
+  /* 名次緊跟在名稱後面，才不會看成隔壁那一欄的 */
+  .body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+  .detail { color: var(--muted); font-size: 16px; }
   .rank, .level { font: var(--serif); font-size: 19px; }
   .rank, .level { color: var(--accent); }
-  /* 手機：時間放到名稱上面，名次才有位置留在右邊 */
+  /* 手機：時間放到名稱上面，名次才有位置接在後面 */
   @media (max-width: 600px) {
     li { display: block; padding: 8px 0; }
     .date { display: block; margin: 0; font-size: 14px; line-height: 1.5; }
-    .body { gap: 0 16px; }
     .name a { display: inline-block; padding: 5px 0; }
-    .detail { flex: none; }
   }
 </style>

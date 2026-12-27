@@ -18,7 +18,7 @@ import { drift, growLilies, plotLily, plotLilyShadow, type Lily } from './lily';
 import { paintLake } from './lake';
 import { makeWater, WAKE, type Ripple, type Spring } from './water';
 
-const GLYPHS = " .:-=+*o%#@~(_/|\\•";
+const GLYPHS = " .:-=+*o%#@~(_/|\\)█▌●";
 const CODE = Object.fromEntries([...GLYPHS].map((glyph, code) => [glyph, code]));
 /** 每個顏色分幾階深淺，0 最深 */
 const TONES = 16;
@@ -159,7 +159,14 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     tints = [];
     shapes = [...GLYPHS].map((glyph) => {
       pen.clearRect(0, 0, tileWidth, tileHeight);
-      pen.fillText(glyph, 0, tileHeight * 0.52);
+      // 飼料的方塊和圓點自己畫，各種字型看起來才一樣
+      if (glyph === '█') pen.fillRect(0, 0, tileWidth, tileHeight);
+      else if (glyph === '▌') pen.fillRect(0, 0, Math.round(tileWidth / 2), tileHeight);
+      else if (glyph === '●') {
+        pen.beginPath();
+        pen.arc(tileWidth / 2, tileHeight / 2, tileWidth / 2, 0, Math.PI * 2);
+        pen.fill();
+      } else pen.fillText(glyph, 0, tileHeight * 0.52);
       const { data } = pen.getImageData(0, 0, tileWidth, tileHeight);
       return Uint8Array.from({ length: tileWidth * tileHeight }, (_, i) => data[i * 4 + 3]);
     });
@@ -224,15 +231,19 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     if (isKoi(cells[at])) cells[at] -= Math.min(cells[at] % TONES, 5);
   }
 
-  /** 畫一個小圓點：在水上是金色的；落在魚或葉子上就留著原本的底色，才不會破一個洞 */
-  function speck(x: number, y: number, tone: number) {
-    const column = Math.floor(x / cellWidth);
-    const row = Math.floor(y / cellHeight);
-    if (column < 0 || row < 0 || column >= columns || row >= rows) return;
-    const at = row * columns + column;
-    const hue = hueOf(cells[at]);
-    if (isKoi(cells[at]) || (hue >= HUE.leaf && hue <= HUE.withered)) cells[at] = (CODE['•'] * HUES + hue) * TONES + (cells[at] % TONES);
-    else cells[at] = encode('•', HUE.gleam, tone);
+  /** 飼料的影子：落在魚身上時只把魚調暗 */
+  function dim(x: number, y: number, glyph: string, hue: number, tone: number) {
+    if (isKoi(cells[Math.floor(y / cellHeight) * columns + Math.floor(x / cellWidth)] ?? 0)) shade(x, y);
+    else put(x, y, glyph, hue, tone);
+  }
+
+  /** 畫飼料：落在魚或葉子上時填滿整格，才不會從空隙露出水；濺起的水花只畫在水上 */
+  function speck(x: number, y: number, glyph: string, hue: number, tone: number) {
+    const at = Math.floor(y / cellHeight) * columns + Math.floor(x / cellWidth);
+    const under = hueOf(cells[at] ?? 0);
+    const body = (under >= HUE.white && under <= HUE.fin) || (under >= HUE.leaf && under <= HUE.withered);
+    if (!body) put(x, y, glyph, hue, tone);
+    else if (hue >= HUE.grain) put(x, y, '█', hue, tone);
   }
 
   /** 螢火蟲照亮魚或葉子的一格；那裡沒有東西就回傳 false */
@@ -288,7 +299,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
 
   /** 冒一圈漣漪。連點時太多圈疊在一起會整片閃動，所以同一處要隔一下，總數也有上限 */
   function splash({ x, y }: Point, strength: number) {
-    if (ripples.length >= 6 || ripples.some((other) => other.age < 1.1 && Math.hypot(other.x - x, other.y - y) < 160)) return;
+    if (ripples.length >= (strength > 1 ? 10 : 6) || ripples.some((other) => other.age < 1.1 && Math.hypot(other.x - x, other.y - y) < 160)) return;
     ripples.push({ x, y, age: 0, strength });
   }
 
@@ -374,11 +385,11 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     // 魚在水裡：葉子的影子落在魚背上，水面的波紋從上面流過
     for (const lily of lilies) plotLilyShadow(lily, cellWidth, cellHeight, shade);
     for (let at = 0; at < cells.length; at++) if (pool[at] && cells[at] !== pool[at]) cells[at] = submerge(cells[at], pool[at]);
-    for (const pellet of pellets) plotCrumbShadow(pellet, cellWidth, put);
+    for (const pellet of pellets) plotCrumbShadow(pellet, cellWidth, dim);
     // 睡蓮在水面上，蓋住從下面游過的魚
     for (const [i, lily] of lilies.entries()) plotLily(lily, overlaps[i], cellWidth, cellHeight, put);
     // 飼料蓋在魚和葉子上面
-    for (const pellet of pellets) plotPellet(pellet, cellWidth, put, speck);
+    for (const pellet of pellets) plotPellet(pellet, cellWidth, speck);
     if (pickTheme() === 'dark') for (const fly of fireflies) plotFirefly(fly, innerWidth < 700 ? 0.8 : 1, cellWidth, cellHeight, put, warm);
 
     if (panes.length) haze.fill(0);

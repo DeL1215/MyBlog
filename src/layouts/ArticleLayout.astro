@@ -19,8 +19,8 @@ interface Props {
 const { title, description, struck, meta, cover, coverAlt, back, links = [] } = Astro.props;
 ---
 
-<BaseLayout title={title} description={description} image={cover}>
-  <article class="solid">
+<BaseLayout title={title} description={description} image={cover} solid>
+  <article>
     <BackLink {...back} />
     <h1>{title}</h1>
     {struck && <p class="struck"><del>{struck}</del></p>}
@@ -32,11 +32,9 @@ const { title, description, struck, meta, cover, coverAlt, back, links = [] } = 
 </BaseLayout>
 
 <style>
-  article { padding: 26px 56px 60px; }
-  @media (max-width: 600px) { article { padding: 8px 22px 30px; } }
   h1 { font: var(--serif); font-size: 34px; }
   .struck { margin: 2px 0 0; color: var(--muted); }
   .meta { margin: 4px 0 0; color: var(--muted); }
   .cover { display: block; width: 100%; max-height: 520px; object-fit: cover; border-radius: 8px; margin-top: 36px; }
-  .prose { margin-top: 28px; }
+  .prose { max-width: 44em; margin-top: 28px; }
 </style>

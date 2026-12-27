@@ -18,16 +18,18 @@ const posts = (await getPosts()).map((post) => ({
 <BaseLayout>
   <div class="board">
   {works.length > 0 && (
-    <section id="works" class="glass">
-      <h2>作品</h2>
-      <WorkList works={works} reel />
-      <div class="more">
-        <a href={withBase('/works/')}>所有作品</a>
-        <div class="steps" hidden>
-          <button type="button" aria-label="上一件作品"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6" /></svg></button>
-          <button type="button" aria-label="下一件作品"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4 6 6-6 6" /></svg></button>
+    <section id="works">
+      <div class="top">
+        <h2>作品</h2>
+        <div class="more">
+          <a href={withBase('/works/')}>所有作品</a>
+          <div class="steps" hidden>
+            <button type="button" aria-label="上一件作品"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6" /></svg></button>
+            <button type="button" aria-label="下一件作品"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4 6 6-6 6" /></svg></button>
+          </div>
         </div>
       </div>
+      <WorkList works={works} reel />
     </section>
   )}
 
@@ -47,11 +49,13 @@ const posts = (await getPosts()).map((post) => ({
 </script>
 
 <style>
-  /* 作品佔滿一整排，其餘兩兩並排；落單的自動撐滿 */
-  .board { display: flex; flex-wrap: wrap; gap: 24px; }
-  .board > :global(section) { flex: 1 1 calc(50% - 12px); min-width: min(100%, 420px); }
-  .board > #works { flex-basis: 100%; }
-  .more { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-top: 18px; }
+  /* 作品佔滿一整排，其餘兩兩並排，中間只靠留白分開 */
+  .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 36px; }
+  #works { grid-column: 1 / -1; }
+  /* 按鈕和標題同一排，下面的比賽才能早點出現 */
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .top h2 { font: var(--serif); font-size: 25px; letter-spacing: .04em; }
+  .more { display: flex; align-items: center; gap: 10px; min-height: 44px; }
   .more a, .steps button { border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); border-radius: 22px; background: none; color: var(--text); font: inherit; cursor: pointer; }
   .more a { padding: 7px 20px; font-size: 16px; line-height: 28px; text-decoration: none; }
   .steps { display: flex; gap: 10px; }
@@ -59,8 +63,5 @@ const posts = (await getPosts()).map((post) => ({
   .steps button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
   .more a:hover, .steps button:hover { border-color: var(--text); background: var(--text); color: var(--ground); }
   svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  @media (max-width: 960px) {
-    .board { gap: 16px; }
-    .board > :global(section) { flex-basis: 100%; }
-  }
+  @container (max-width: 700px) { .board { grid-template-columns: minmax(0, 1fr); gap: 34px; } }
 </style>

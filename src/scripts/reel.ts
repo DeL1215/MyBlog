@@ -1,9 +1,6 @@
 /**
- * 首頁作品輪播：每隔幾秒往下一件，首尾相接，一直往同一個方向滑。
- * 滑鼠或焦點停在上面時先不動，自己操作過就不再自動播放。
+ * 首頁作品：從最新的開始，按箭頭或左右滑看其他的，首尾相接。不會自己播放，讀到一半才不會被換走。
  */
-const WAIT = 6000;
-
 export function startReel(section: HTMLElement) {
   const reel = section.querySelector<HTMLElement>('.reel');
   const buttons = section.querySelector<HTMLElement>('.steps');
@@ -26,9 +23,6 @@ export function startReel(section: HTMLElement) {
   reel.append(...after);
 
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  let auto = true;
-  let hover = false;
-  let visible = false;
   let width = 0;
   let index = 0;
   let settle = 0;
@@ -57,7 +51,7 @@ export function startReel(section: HTMLElement) {
     }, 140);
   }, { passive: true });
 
-  // 全部放得下就不需要輪播；視窗大小改變時停在同一件作品
+  // 全部放得下就不需要箭頭；視窗大小改變時停在同一件作品
   const fit = () => {
     const gap = parseFloat(getComputedStyle(reel).columnGap) || 0;
     width = items[0].getBoundingClientRect().width + gap;
@@ -71,19 +65,6 @@ export function startReel(section: HTMLElement) {
   fit();
 
   buttons.querySelectorAll('button').forEach((button, order) => {
-    button.addEventListener('click', () => { auto = false; step(order ? 1 : -1); });
+    button.addEventListener('click', () => step(order ? 1 : -1));
   });
-  for (const type of ['touchstart', 'wheel'] as const) {
-    reel.addEventListener(type, (event) => {
-      if (event instanceof WheelEvent && Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
-      auto = false;
-    }, { passive: true });
-  }
-  section.addEventListener('pointerenter', (event) => { hover = event.pointerType === 'mouse'; });
-  section.addEventListener('pointerleave', () => { hover = false; });
-  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }, { threshold: 0.4 }).observe(section);
-
-  setInterval(() => {
-    if (auto && visible && !hover && !buttons.hidden && !still.matches && !document.hidden && !section.matches(':has(:focus-visible)')) step(1);
-  }, WAIT);
 }

@@ -1,7 +1,7 @@
 ---
 import '../styles/global.css';
 import Backdrop from '../components/Backdrop.astro';
-import ThemeToggle from '../components/ThemeToggle.astro';
+import PondControls from '../components/PondControls.astro';
 import { siteConfig } from '../config/site';
 import { withBase } from '../utils/paths';
 
@@ -9,9 +9,11 @@ interface Props {
   title?: string;
   description?: string;
   image?: string;
+  /** 長文章用實體底，比較好讀 */
+  solid?: boolean;
 }
 
-const { title, description = siteConfig.description, image } = Astro.props;
+const { title, description = siteConfig.description, image, solid = false } = Astro.props;
 const pageTitle = title ? `${title}｜${siteConfig.title}` : siteConfig.title;
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 const socialImage = image && new URL(withBase(image), Astro.site);
@@ -49,9 +51,8 @@ const Name = isHome ? 'h1' : 'p';
   <body>
     <a class="skip-link" href="#main">跳到主要內容</a>
     <Backdrop />
-    <div class:list={['page', { home: isHome }]}>
-      <header class="person solid">
-        <ThemeToggle />
+    <div class:list={['page', solid ? 'solid' : 'glass', { home: isHome }]}>
+      <header class="person">
         <div class="portrait">
           {siteConfig.avatar && <img src={withBase(siteConfig.avatar)} alt="" width="400" height="400" />}
           {siteConfig.status && <span class="status">{siteConfig.status}</span>}
@@ -64,10 +65,10 @@ const Name = isHome ? 'h1' : 'p';
           <li><a href={`mailto:${siteConfig.email}`}>{siteConfig.email}</a></li>
           <li><a class="github" href={siteConfig.github}>GitHub</a></li>
           {siteConfig.resumePdf && <li><a href={withBase(siteConfig.resumePdf)}>履歷 PDF</a></li>}
-          <li class="pause"><button class="motion" type="button" hidden>暫停背景</button></li>
         </ul>
       </header>
       <main id="main"><slot /></main>
     </div>
+    <PondControls />
   </body>
 </html>

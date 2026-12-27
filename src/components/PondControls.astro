@@ -1,0 +1,60 @@
+<div class="controls glass" role="group" aria-label="池塘">
+  <button class="motion" type="button" aria-pressed="false" aria-label="暫停背景" title="暫停背景" hidden>
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path class="off" d="M7 4.500v11M13 4.500v11" /><path class="on" d="M6.5 4.200v11.600l9-5.800Z" /></svg>
+  </button>
+  <button class="theme" type="button" aria-pressed="false" aria-label="深色模式" title="深色模式">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path class="off" d="M16.2 11.800A6.6 6.6 0 0 1 8.2 3.800a6.6 6.6 0 1 0 8 8Z" /><path class="on" d="M10 6.500a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM10 2v1.500M10 16.500V18M2 10h1.500M16.5 10H18M4.3 4.300l1.1 1.100M14.6 14.600l1.1 1.100M4.3 15.700l1.1-1.100M14.6 5.400l1.1-1.1" /></svg>
+  </button>
+  <button class="view" type="button">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z" /><circle cx="10" cy="10" r="2.3" /></svg>
+    <span>只看池塘</span>
+  </button>
+</div>
+
+<script>
+  const root = document.documentElement;
+
+  // 一開始的深淺色由 BaseLayout 的 <head> 決定，這裡負責切換並記住選擇
+  const themeButton = document.querySelector<HTMLButtonElement>('button.theme');
+  const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  function show(theme: string) {
+    root.dataset.theme = theme;
+    themeButton?.setAttribute('aria-pressed', String(theme === 'dark'));
+    if (bar) bar.content = getComputedStyle(root).getPropertyValue('--ground').trim();
+  }
+  show(root.dataset.theme ?? 'light');
+  themeButton?.addEventListener('click', () => {
+    const theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    show(theme);
+    try { localStorage.setItem('theme', theme); } catch { /* 瀏覽器不讓存就只套用這一頁 */ }
+  });
+
+  // 收起內容只看池塘；回來時停在原本讀到的地方
+  const viewButton = document.querySelector<HTMLButtonElement>('button.view');
+  const label = viewButton?.querySelector('span');
+  let reading = 0;
+  function look(pond: boolean) {
+    if (pond === (root.dataset.view === 'pond')) return;
+    if (pond) reading = scrollY;
+    root.dataset.view = pond ? 'pond' : 'page';
+    if (label) label.textContent = pond ? '顯示內容' : '只看池塘';
+    if (!pond) scrollTo({ top: reading, behavior: 'instant' });
+  }
+  viewButton?.addEventListener('click', () => look(root.dataset.view !== 'pond'));
+  addEventListener('keydown', (event) => { if (event.key === 'Escape') look(false); });
+</script>
+
+<style>
+  /* 放在水面的左下角，跟內容分開，也不擋睡蓮 */
+  .controls { position: fixed; z-index: 1; bottom: 28px; left: min(60vw + 28px, 1292px); display: flex; gap: 2px; padding: 5px; border-radius: 27px; color: var(--text); }
+  button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; color: inherit; font: inherit; font-size: 16px; white-space: nowrap; cursor: pointer; }
+  button[hidden] { display: none; }
+  button:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+  button:focus-visible { outline-offset: -2px; }
+  svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  [aria-pressed='false'] .on, [aria-pressed='true'] .off { display: none; }
+  /* 手機放在最上面那段水面，跟著頁面捲走，不擋內容 */
+  @media (max-width: 960px) {
+    .controls { position: absolute; top: 16px; right: 16px; bottom: auto; left: auto; }
+  }
+</style>

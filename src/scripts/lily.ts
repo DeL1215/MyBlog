@@ -31,13 +31,13 @@ const SHADE = ' ..::--=';
 const ray = (dx: number, dy: number) => (Math.abs(dy) < Math.abs(dx) * 0.4 ? '-' : Math.abs(dx) < Math.abs(dy) * 0.4 ? '|' : dx * dy > 0 ? '\\' : '/');
 
 /**
- * 三叢，靠在畫面邊緣，有一部分漂出畫面外才自然。
+ * 三叢，靠在畫面邊緣，有一部分漂出畫面外才自然。開花的在右下角，那裡沒有內容蓋住。
  * from 是從哪個角落算起（0 左上、1 右下），葉子是 [離角落多遠 x, y, 半徑, 缺口方向, 種類]。
  */
 const GROUPS: { from: [number, number]; pads: [number, number, number, number, Lily['kind']][] }[] = [
-  { from: [0, 1], pads: [[78, 98, 88, -1.1, 'leaf'], [228, 50, 60, -0.5, 'leaf'], [188, 186, 38, 0.5, 'leaf'], [322, 136, 28, 2.4, 'old'], [170, 92, 46, 0.2, 'pink']] },
+  { from: [1, 1], pads: [[78, 98, 88, -2.04, 'leaf'], [228, 50, 60, -2.64, 'leaf'], [188, 186, 38, 2.64, 'leaf'], [322, 136, 28, 0.74, 'old'], [170, 92, 46, 2.94, 'pink']] },
   { from: [1, 0], pads: [[30, 24, 68, 2.3, 'leaf'], [14, 136, 36, 3.4, 'leaf']] },
-  { from: [1, 1], pads: [[18, 70, 54, 3.5, 'leaf'], [112, 14, 38, -2, 'old'], [26, 162, 25, 2.6, 'leaf']] },
+  { from: [0, 1], pads: [[18, 70, 54, -0.36, 'leaf'], [112, 14, 38, -1.14, 'old'], [26, 162, 25, 0.54, 'leaf']] },
 ];
 
 export function growLilies(width: number, height: number): Lily[] {

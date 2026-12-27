@@ -13,7 +13,7 @@ const { title, id, items, emphasis } = Astro.props;
 ---
 
 {items.length > 0 && (
-  <section id={id} class="glass">
+  <section id={id}>
     <h2>{title}</h2>
     <ul>
       {items.map((item) => (
@@ -34,23 +34,20 @@ const { title, id, items, emphasis } = Astro.props;
 
 <style>
   ul { margin: 0; padding: 0; list-style: none; }
-  li { display: flex; align-items: baseline; padding: 7px 0; }
-  .date { flex: 0 0 auto; min-width: 60px; margin-right: 16px; color: var(--muted); font-size: 15px; }
-  .name { font-size: 19px; line-height: 1.6; }
-  .note { display: block; color: var(--muted); font-size: 15px; line-height: 1.6; }
-  .body { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 0 24px; }
+  li { display: flex; align-items: baseline; padding: 4px 0; }
+  .date { flex: 0 0 auto; min-width: 32px; margin-right: 12px; color: var(--muted); font-size: 15px; }
+  .name { font-size: 18px; line-height: 1.6; text-wrap: balance; }
+  .note { display: block; color: var(--muted); font-size: 15px; line-height: 1.5; }
+  .body { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 0 12px; }
   .detail { flex: none; max-width: 50%; color: var(--muted); font-size: 16px; }
-  .rank, .level { font: var(--serif); font-size: 21px; }
+  .rank, .level { font: var(--serif); font-size: 19px; }
   .rank, .level { color: var(--accent); }
-  .level { font-size: 19px; }
   /* 手機：時間放到名稱上面，名次才有位置留在右邊 */
   @media (max-width: 600px) {
     li { display: block; padding: 8px 0; }
     .date { display: block; margin: 0; font-size: 14px; line-height: 1.5; }
     .body { gap: 0 16px; }
-    .name { font-size: 18px; }
     .name a { display: inline-block; padding: 5px 0; }
     .detail { flex: none; }
-    .rank { font-size: 19px; }
   }
 </style>

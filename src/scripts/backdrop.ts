@@ -191,9 +191,9 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     panes = [];
     for (const card of document.querySelectorAll('.glass, .solid')) {
       const { left, top, right, bottom, width, height } = card.getBoundingClientRect();
-      if (bottom < 0 || top > innerHeight) continue;
+      if (!width || bottom < 0 || top > innerHeight) continue;
       const glass = card.classList.contains('glass');
-      if (glass) panes.push({ x: left * ratio, y: top * ratio, width: width * ratio, height: height * ratio, radius: 20 * ratio });
+      if (glass) panes.push({ x: left * ratio, y: top * ratio, width: width * ratio, height: height * ratio, radius: Math.min(height / 2, parseFloat(getComputedStyle(card).borderTopLeftRadius)) * ratio });
       // 實體卡片四角是圓的，往內縮一點才不會露出空白
       const inset = glass ? 0 : 5;
       const firstRow = Math.max(0, Math.ceil((top + inset) / cellHeight));
@@ -519,7 +519,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     toggle.hidden = false;
     toggle.addEventListener('click', () => {
       paused = !paused;
-      toggle.textContent = paused ? '播放背景' : '暫停背景';
+      toggle.setAttribute('aria-pressed', String(paused));
       request();
     });
   }

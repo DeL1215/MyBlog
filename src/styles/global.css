@@ -8,10 +8,6 @@
   --muted: #334042;
   --fill: #dbe3e2;
   --surface: #fff;
-  --person: #10181a;
-  --person-text: #fff;
-  --person-muted: #a3b1b1;
-  --person-link: #8fbcff;
   --glass: rgb(255 255 255 / 72%);
   --glass-edge: inset 0 0 0 1.5px rgb(255 255 255 / 75%), 0 0 0 1px rgb(20 62 68 / 12%), 0 12px 32px rgb(14 62 72 / 15%);
   --solid-edge: none;
@@ -22,7 +18,7 @@
   --serif: 700 1em/1.4 'Noto Serif TC', 'PMingLiU', serif;
 }
 
-/* 夜晚的池塘：墨黑的水，左上有月光。卡片是黑玻璃，個人卡片反過來變成淺色 */
+/* 夜晚的池塘：墨黑的水，左上有月光。玻璃也變成黑的 */
 :root[data-theme='dark'] {
   color-scheme: dark;
   --ground: #0b0f1a;
@@ -30,10 +26,6 @@
   --muted: #b9bdc8;
   --fill: #20232b;
   --surface: #0e0f13;
-  --person: #e9ebf0;
-  --person-text: #10121a;
-  --person-muted: #565c6b;
-  --person-link: #164a9c;
   --glass: rgb(7 8 11 / 70%);
   --glass-edge: inset 0 0 0 1.5px rgb(226 234 255 / 20%), 0 0 0 1px rgb(0 0 0 / 40%), 0 14px 34px rgb(0 0 0 / 45%);
   --solid-edge: inset 0 0 0 1px rgb(226 234 255 / 12%), 0 14px 34px rgb(0 0 0 / 40%);
@@ -48,10 +40,8 @@ a { color: inherit; text-decoration: underline; text-decoration-color: color-mix
 a:hover { text-decoration-color: currentColor; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 4px; }
 
-/* 清單是浮在水面上的玻璃，讀得久的內文用實體 */
-.solid { border-radius: 16px; background: var(--surface); box-shadow: var(--solid-edge); }
-.person.solid { background: var(--person); color: var(--person-text); }
-.person :focus-visible { outline-color: currentColor; }
+/* 整站只有一片板子浮在水面上：清單用玻璃，讀得久的內文用實體 */
+.solid { border-radius: 20px; background: var(--surface); box-shadow: var(--solid-edge); }
 /* 玻璃：模糊畫在背景（backdrop.ts 的 glaze）。整片同一個透明度，不做漸層和厚邊，
    只有一圈粗細一致的亮邊，再加上浮在水面的影子 */
 .glass {
@@ -59,51 +49,47 @@ a:hover { text-decoration-color: currentColor; }
 }
 @media (prefers-reduced-transparency: reduce) { .glass { background: var(--surface); } }
 
-.page { display: grid; grid-template-columns: 336px minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1680px; margin: 0 auto; padding: 40px; }
-.person { position: sticky; top: 40px; display: flex; flex-direction: column; align-items: flex-start; gap: 22px; padding: 28px; }
-.portrait { position: relative; flex: none; width: 136px; height: 136px; border-radius: 50%; background: var(--fill); }
+/* 左邊六成是內容，右邊四成留給池塘 */
+.page { width: calc(60vw - 24px); max-width: 1240px; min-height: calc(100vh - 48px); margin: 24px 0 24px 24px; padding: 26px 40px 40px; }
+main { min-width: 0; container-type: inline-size; }
+.person { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 30px; align-items: center; margin-bottom: 14px; }
+.portrait { position: relative; grid-row: 1 / 3; width: 136px; height: 136px; border-radius: 50%; background: var(--fill); }
 .portrait img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
-/* 狀態：小對話框加兩顆圓點，顏色和卡片相反 */
-.status { position: absolute; bottom: calc(100% - 24px); left: calc(100% - 22px); padding: 5px 12px; border-radius: 16px; background: var(--person-text); color: var(--person); font-size: 14px; line-height: 1.4; white-space: nowrap; }
+/* 狀態：小對話框加兩顆圓點，顏色和板子相反 */
+.status { position: absolute; bottom: calc(100% - 14px); left: calc(100% - 46px); padding: 5px 12px; border-radius: 16px; background: var(--text); color: var(--surface); font-size: 14px; line-height: 1.4; white-space: nowrap; }
 .status::before, .status::after { content: ''; position: absolute; border-radius: 50%; background: inherit; }
 .status::before { bottom: -4px; left: 7px; width: 10px; height: 10px; }
 .status::after { bottom: -10px; left: 2px; width: 5px; height: 5px; }
 p { text-wrap: pretty; }
-.intro p { margin: 10px 0 0; }
-.intro > :first-child { margin: 0; font: var(--serif); font-size: 36px; letter-spacing: .04em; }
+.intro p { margin: 2px 0 0; }
+.intro > :first-child { margin: 0; font: var(--serif); font-size: 34px; letter-spacing: .04em; }
 .intro > :first-child a { text-decoration: none; }
-.contact { margin: 0; padding: 0; font-size: 16px; list-style: none; }
-.github { color: var(--person-link); }
-/* 和上面的聯絡方式隔開一行 */
-.pause { margin-top: 1.8em; }
-.motion { padding: 0; border: 0; background: none; color: var(--person-muted); font: inherit; cursor: pointer; }
-.motion:hover { text-decoration: underline; text-underline-offset: 5px; }
-main { min-width: 0; }
-section { padding: 22px 28px 24px; }
-section > :is(h1, h2) { margin-bottom: 14px; font: var(--serif); font-size: 25px; letter-spacing: .04em; }
+.contact { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 8px 0 0; padding: 0; font-size: 16px; list-style: none; }
+.github { color: var(--accent); }
+section > :is(h1, h2) { margin-bottom: 6px; font: var(--serif); font-size: 25px; letter-spacing: .04em; }
+/* 內頁只留一行小小的名字，點了回首頁 */
+.page:not(.home) .person { gap: 0 14px; margin-bottom: 18px; }
+.page:not(.home) .portrait { grid-row: 1; width: 44px; height: 44px; }
+.page:not(.home) :is(.status, .contact, .intro > :not(:first-child)) { display: none; }
+.page:not(.home) .intro > :first-child { font-size: 21px; }
+[data-view='pond'] .page { display: none; }
 .links { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 12px 0 0; }
 .skip-link { position: absolute; z-index: 1; top: 8px; left: 8px; padding: 8px 12px; background: var(--ground); transform: translateY(-200%); }
 .skip-link:focus { transform: none; }
 
-/* 手機與平板：個人卡片改成橫排，上下留一段水面看魚 */
+/* 手機與平板：上面一段水面看魚，內容從下面接上來，頭像跨在水邊 */
 @media (max-width: 960px) {
-  .page { display: block; padding: min(88px, 14vh) 16px 168px; }
-  .person { position: relative; top: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 18px; align-items: center; padding: 22px; }
-  .portrait { width: 100px; height: 100px; }
+  .page { width: auto; min-height: 0; margin: 84px 16px 120px; padding: 24px 22px 32px; }
+  .home { margin-top: 210px; padding-top: 0; }
+  .person { gap: 0 18px; margin-bottom: 32px; }
+  .home .portrait { grid-row: 1; width: 108px; height: 108px; margin-top: -36px; }
   .status { bottom: calc(100% - 14px); left: calc(100% - 24px); font-size: 13px; }
-  .intro { display: contents; }
-  .intro > :first-child { padding-right: 36px; font-size: 32px; white-space: nowrap; }
-  .intro p:not(:first-child) { grid-column: 1 / -1; margin-top: 16px; }
-  .intro p:not(:first-child) + p { margin-top: 4px; }
-  .contact { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 10px; }
-  .pause { flex-basis: 100%; margin-top: 8px; }
-  .contact a, .motion, .links a { display: inline-block; padding: 8px 0; }
-  main { margin-top: 16px; }
-  section { padding: 20px 22px; }
-  .page:not(.home) { padding-top: 16px; }
-  .page:not(.home) .person { grid-template-columns: minmax(0, 1fr); padding: 14px 22px; }
-  .page:not(.home) .person > :is(.portrait, .contact), .page:not(.home) .intro > :not(:first-child) { display: none; }
-  .page:not(.home) .theme { top: 50%; margin-top: -22px; }
+  .home .intro { display: contents; }
+  .home .intro > :first-child { font-size: 32px; white-space: nowrap; }
+  .intro p:not(:first-child) { grid-column: 1 / -1; }
+  .intro > :nth-child(2) { margin-top: 16px; }
+  .contact { grid-column: 1 / -1; }
+  .contact a, .links a { display: inline-block; padding: 8px 0; }
 }
 @media (max-width: 600px) { body { font-size: 17px; } }
 

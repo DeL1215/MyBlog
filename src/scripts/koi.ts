@@ -81,7 +81,7 @@ export function createKoi(count: number, width: number, height: number, scale = 
   return school;
 }
 
-export function swim(school: Koi[], dt: number, width: number, height: number, food?: Point) {
+export function swim(school: Koi[], dt: number, width: number, height: number, food: Point[] = []) {
   for (const koi of school) {
     const head = koi.spine[0];
     const { length, seed, pace } = koi;
@@ -133,12 +133,20 @@ export function swim(school: Koi[], dt: number, width: number, height: number, f
     // 快的魚看到前面有魚會先放慢，不會硬衝過去
     const brake = 1 - urgency * Math.min(0.6, pace * 0.35);
 
-    if (food) {
-      const away = Math.hypot(food.x - head.x, food.y - head.y);
-      if (away < 560 && away > length * 0.6) {
-        turn += turnTo(koi.heading, Math.atan2(food.y - head.y, food.x - head.x)) * 0.9 * (1 - urgency);
-        urgency = Math.max(urgency, 0.5);
-      }
+    // 附近有飼料就去追：越順路的越優先，不會為了剛錯過的一粒一直繞圈
+    let chasing = false;
+    let bait: Point | undefined;
+    let least = 560;
+    for (const crumb of food) {
+      const away = Math.hypot(crumb.x - head.x, crumb.y - head.y);
+      if (away >= 560) continue;
+      const effort = away + Math.abs(turnTo(koi.heading, Math.atan2(crumb.y - head.y, crumb.x - head.x))) * length * 0.35;
+      if (effort < least) [least, bait] = [effort, crumb];
+    }
+    if (bait) {
+      chasing = true;
+      turn += turnTo(koi.heading, Math.atan2(bait.y - head.y, bait.x - head.x)) * 1.5 * (1 - urgency);
+      urgency = Math.max(urgency, 0.5);
     }
 
     // 擺尾幾下、滑行一段
@@ -146,7 +154,7 @@ export function swim(school: Koi[], dt: number, width: number, height: number, f
     const wanted = Math.max(0.12, Math.min(1, 0.35 + rhythm * 0.55 + urgency * 0.3));
     koi.effort += (wanted - koi.effort) * Math.min(1, dt * 1.6);
     const cruise = 30 * pace;
-    koi.speed += (cruise * (0.55 + koi.effort * 1.1) * (food ? 1.5 : 1) * brake - koi.speed) * Math.min(1, dt * (brake < 0.8 ? 2.4 : 0.9));
+    koi.speed += (cruise * (0.55 + koi.effort * 1.1) * (chasing ? 1.7 : 1) * brake - koi.speed) * Math.min(1, dt * (brake < 0.8 ? 2.4 : 0.9));
     koi.beat += dt * (1.1 + koi.effort * 3.4) * Math.sqrt((230 / length) * pace);
 
     // 大魚轉彎要緩，身體才不會折起來

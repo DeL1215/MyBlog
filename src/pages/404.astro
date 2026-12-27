@@ -3,9 +3,31 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { withBase } from '../utils/paths';
 ---
 
-<BaseLayout title="找不到頁面">
-  <div>
-    <h1>找不到頁面</h1>
-    <p>這個網址沒有內容，可能已經移除或改名。<a href={withBase('/')}>回首頁</a></p>
-  </div>
+<BaseLayout title="找不到頁面" small>
+  <section>
+    <h1>這裡只有魚</h1>
+    <p>這個網址沒有內容，可能已經移除或改名。</p>
+    <div>
+      <a href={withBase('/')}>回首頁</a>
+      <button type="button" hidden>留下來賞魚</button>
+    </div>
+  </section>
 </BaseLayout>
+
+<script>
+  // 跟工具列的「賞魚」是同一顆
+  const stay = document.querySelector<HTMLButtonElement>('section button');
+  const view = document.querySelector<HTMLButtonElement>('button.view');
+  if (stay && view) {
+    stay.hidden = false;
+    stay.addEventListener('click', () => view.click());
+  }
+</script>
+
+<style>
+  p { margin: 0; color: var(--muted); font-size: 17px; }
+  div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  a, button { padding: 7px 20px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); border-radius: 22px; background: none; color: var(--text); font: inherit; font-size: 16px; line-height: 28px; text-decoration: none; cursor: pointer; }
+  a, a:hover, button:hover { border-color: var(--text); background: var(--text); color: var(--surface); }
+  button[hidden] { display: none; }
+</style>

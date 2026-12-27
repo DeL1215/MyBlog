@@ -1,6 +1,6 @@
 /**
  * ASCII 背景：一池水、幾條錦鯉和一群群小魚苗，水面上漂著睡蓮。
- * 由下往上是：水底的影子、魚、水面的波紋、睡蓮，晚上還有螢火蟲。波紋從魚身上流過，遇到葉子才繞開；點水面有漣漪，附近的魚會游過來。
+ * 由下往上是：水底的影子、魚、水面的波紋、睡蓮，晚上還有螢火蟲。波紋從魚身上流過，遇到葉子才繞開；點水面會灑飼料，附近的魚會游過來吃。
  * 系統設定「減少動態效果」時只畫一張靜止畫面。
  *
  * 省算力的做法：
@@ -12,6 +12,7 @@
 import { HUE, PALETTES } from './palette';
 import { createKoi, plotKoi, plotShadow, swim, type Koi, type Point } from './koi';
 import { addShoals, dart, plotShoal, type Shoal } from './fry';
+import { float, plotPellet, scatter, type Pellet } from './feed';
 import { addFireflies, hover, plotFirefly, type Firefly } from './firefly';
 import { drift, growLilies, plotLily, plotLilyShadow, type Lily } from './lily';
 import { paintLake } from './lake';
@@ -47,7 +48,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
   let overlaps: Lily[][] = [];
   let ripples: Ripple[] = [];
   let springs: Spring[] = [];
-  let food: (Point & { left: number }) | undefined;
+  let pellets: Pellet[] = [];
   let clock = 0;
   let started = false;
   let nextDrop = 2;
@@ -356,8 +357,11 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     // 魚在水裡：葉子的影子落在魚背上，水面的波紋從上面流過
     for (const lily of lilies) plotLilyShadow(lily, cellWidth, cellHeight, shade);
     for (let at = 0; at < cells.length; at++) if (pool[at] && cells[at] !== pool[at]) cells[at] = submerge(cells[at], pool[at]);
+    // 飼料浮在水面：影子落在水裡，本身蓋在魚和葉子上面
+    for (const { x, y, wait } of pellets) if (wait <= 0) for (const dx of [8, 14]) put(x + dx, y + 12, ' ', HUE.shadow, 8);
     // 睡蓮在水面上，蓋住從下面游過的魚
     for (const [i, lily] of lilies.entries()) plotLily(lily, overlaps[i], cellWidth, cellHeight, put);
+    for (const pellet of pellets) plotPellet(pellet, cellWidth, put);
     if (pickTheme() === 'dark') for (const fly of fireflies) plotFirefly(fly, innerWidth < 700 ? 0.8 : 1, cellWidth, cellHeight, put, warm);
 
     if (panes.length) haze.fill(0);
@@ -469,8 +473,8 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
         ripples.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, age: 0, strength: 0.9 });
         nextDrop = clock + 4 + Math.random() * 5;
       }
-      if (food && (food.left -= dt) < 0) food = undefined;
-      swim(school, dt, innerWidth, innerHeight, food);
+      swim(school, dt, innerWidth, innerHeight, pellets);
+      pellets = float(pellets, dt, school, ripples);
       dart(shoals, dt, clock, school, ripples, spot);
       hover(fireflies, dt, clock, spot);
       drift(lilies, dt, clock, school, ripples, pass === 0);
@@ -512,7 +516,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
   addEventListener('click', (event) => {
     if (paused || (event.target instanceof Element && event.target.closest('.glass, .solid, .controls'))) return;
     ripples.push({ x: event.clientX, y: event.clientY, age: 0, strength: 1.7 });
-    food = { x: event.clientX, y: event.clientY, left: 6 };
+    scatter(pellets, { x: event.clientX, y: event.clientY });
   });
 
   if (toggle && !still) {

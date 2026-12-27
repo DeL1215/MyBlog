@@ -10,6 +10,7 @@
     <span>賞魚</span>
   </button>
 </div>
+<p class="hint" role="status"></p>
 
 <script>
   const root = document.documentElement;
@@ -34,6 +35,24 @@
   const label = viewButton?.querySelector('span');
   let reading = 0;
 
+  // 進入賞魚時提示一次可以餵魚；背景停住時點了沒反應，就不提示。餵過之後不再出現
+  const hint = document.querySelector<HTMLElement>('.hint');
+  const motion = document.querySelector<HTMLButtonElement>('button.motion');
+  let fed = false;
+  let fade = 0;
+  function tell(on: boolean) {
+    clearTimeout(fade);
+    if (!hint) return;
+    if (on) hint.textContent = '點水面可以餵魚';
+    hint.classList.toggle('shown', on);
+    if (on) fade = window.setTimeout(tell, 5000, false);
+  }
+  addEventListener('click', (event) => {
+    if (root.dataset.view !== 'pond' || (event.target instanceof Element && event.target.closest('.controls'))) return;
+    fed = true;
+    tell(false);
+  });
+
   // 往下讀時先收起來，不擋字；往回滑、回到最上面或到底時再出現
   const controls = document.querySelector<HTMLElement>('.controls');
   let last = scrollY;
@@ -54,6 +73,7 @@
     if (!pond) scrollTo({ top: reading, behavior: 'instant' });
     last = scrollY;
     tuck(false);
+    tell(pond && !fed && !motion?.hidden && motion?.getAttribute('aria-pressed') !== 'true');
   }
   viewButton?.addEventListener('click', () => look(root.dataset.view !== 'pond'));
   addEventListener('keydown', (event) => { if (event.key === 'Escape') look(false); });
@@ -64,7 +84,10 @@
   .controls { position: fixed; z-index: 1; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%; display: flex; gap: 2px; padding: 5px; border-radius: 27px; background: var(--text); box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 28%, transparent), 0 8px 24px rgb(0 0 0 / 28%); color: var(--surface); transform: translateX(-50%); transition: transform .28s ease; }
   /* 用鍵盤移到按鈕上時不收 */
   .away:not(:has(:focus-visible)) { transform: translate(-50%, calc(100% + 60px)); }
-  @media (prefers-reduced-motion: reduce) { .controls { transition: none; } }
+  /* 浮在工具列上方的一句話，不擋點擊 */
+  .hint { position: fixed; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 66px); left: 50%; margin: 0; padding: 4px 16px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text); font-size: 15px; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transform: translateX(-50%); transition: opacity .5s ease, visibility .5s; }
+  .hint.shown { opacity: 1; visibility: visible; }
+  @media (prefers-reduced-motion: reduce) { .controls, .hint { transition: none; } }
   button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; color: inherit; font: inherit; font-size: 16px; white-space: nowrap; cursor: pointer; }
   button[hidden] { display: none; }
   button:hover { background: color-mix(in srgb, currentColor 18%, transparent); }

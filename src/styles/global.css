@@ -76,6 +76,8 @@ section > :is(h1, h2) { margin-bottom: 6px; font: var(--serif); font-size: 25px;
 .page:not(.home) :is(.status, .contact, .intro > :not(:first-child)) { display: none; }
 .page:not(.home) .intro > :first-child { font-size: 21px; }
 [data-view='pond'] .page { display: none; }
+/* 找不到頁面時：一張小卡片浮在池塘中間 */
+.page.small { position: absolute; top: 44%; left: 50%; width: min(440px, 100vw - 32px); min-height: 0; margin: 0; padding: 26px 32px 32px; transform: translate(-50%, -50%); }
 .links { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 12px 0 0; }
 .skip-link { position: absolute; z-index: 1; top: 8px; left: 8px; padding: 8px 12px; background: var(--ground); transform: translateY(-200%); }
 .skip-link:focus { transform: none; }

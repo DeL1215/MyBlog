@@ -8,15 +8,18 @@ import { withBase } from '../utils/paths';
 interface Props {
   title?: string;
   description?: string;
+  /** 分享連結時的預覽圖，不填就用池塘那張 */
   image?: string;
   /** 長文章用實體底，比較好讀 */
   solid?: boolean;
+  /** 內容很少的頁面用小卡片，把畫面留給池塘 */
+  small?: boolean;
 }
 
-const { title, description = siteConfig.description, image, solid = false } = Astro.props;
+const { title, description = siteConfig.description, image = '/images/share.jpg', solid = false, small = false } = Astro.props;
 const pageTitle = title ? `${title}｜${siteConfig.title}` : siteConfig.title;
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
-const socialImage = image && new URL(withBase(image), Astro.site);
+const socialImage = new URL(withBase(image), Astro.site);
 const isHome = !title;
 const Name = isHome ? 'h1' : 'p';
 ---
@@ -44,14 +47,14 @@ const Name = isHome ? 'h1' : 'p';
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalURL} />
-    {socialImage && <meta property="og:image" content={socialImage} />}
-    <meta name="twitter:card" content={socialImage ? 'summary_large_image' : 'summary'} />
+    <meta property="og:image" content={socialImage} />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>{pageTitle}</title>
   </head>
   <body>
     <a class="skip-link" href="#main">跳到主要內容</a>
     <Backdrop />
-    <div class:list={['page', solid ? 'solid' : 'glass', { home: isHome }]}>
+    <div class:list={['page', solid ? 'solid' : 'glass', { home: isHome, small }]}>
       <header class="person">
         <div class="portrait">
           {siteConfig.avatar && <img src={withBase(siteConfig.avatar)} alt="" width="400" height="400" />}

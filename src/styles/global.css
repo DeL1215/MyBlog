@@ -3,7 +3,7 @@
 
 :root {
   color-scheme: light;
-  --ground: #c3d6d5;
+  --ground: #a9c7c7;
   --text: #10181a;
   --muted: #334042;
   --fill: #dbe3e2;
@@ -12,14 +12,14 @@
   --person-text: #fff;
   --person-muted: #a3b1b1;
   --person-link: #8fbcff;
-  --glass: rgb(255 255 255 / 56%);
+  --glass: rgb(255 255 255 / 60%);
   --glass-edge: inset 0 0 0 1.5px rgb(255 255 255 / 75%), 0 0 0 1px rgb(20 62 68 / 12%), 0 12px 32px rgb(14 48 52 / 22%);
   --solid-edge: none;
   --depth:
-    radial-gradient(60% 70% at 18% 8%, #dbe8e6 0%, transparent 100%),
-    radial-gradient(55% 60% at 72% 78%, #8fb0b1 0%, transparent 100%),
-    radial-gradient(45% 55% at 8% 96%, #9dbabb 0%, transparent 100%),
-    linear-gradient(165deg, #cbdcda, #a9c4c4);
+    radial-gradient(60% 70% at 18% 8%, #c2d9d8 0%, transparent 100%),
+    radial-gradient(55% 60% at 72% 78%, #5b878e 0%, transparent 100%),
+    radial-gradient(45% 55% at 8% 96%, #6d969b 0%, transparent 100%),
+    linear-gradient(165deg, #a9c7c7, #779ea3);
   /* 名次和級別 */
   --accent: #164a9c;
   /* 名字、標題、名次用明體，內容用黑體 */
@@ -42,9 +42,9 @@
   --glass-edge: inset 0 0 0 1.5px rgb(226 234 255 / 20%), 0 0 0 1px rgb(0 0 0 / 40%), 0 14px 34px rgb(0 0 0 / 45%);
   --solid-edge: inset 0 0 0 1px rgb(226 234 255 / 12%), 0 14px 34px rgb(0 0 0 / 40%);
   --depth:
-    radial-gradient(62% 74% at 16% 4%, #34456b 0%, transparent 100%),
-    radial-gradient(50% 60% at 78% 84%, #04060c 0%, transparent 100%),
-    linear-gradient(165deg, #1b2540, #090d18);
+    radial-gradient(62% 74% at 16% 4%, #2c3d63 0%, transparent 100%),
+    radial-gradient(50% 60% at 78% 84%, #03050a 0%, transparent 100%),
+    linear-gradient(165deg, #151f39, #070a14);
   --accent: #9ac0ff;
 }
 
@@ -68,7 +68,7 @@ a:hover { text-decoration-color: currentColor; }
 
 .page { display: grid; grid-template-columns: 336px minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1680px; margin: 0 auto; padding: 40px; }
 .person { position: sticky; top: 40px; display: flex; flex-direction: column; align-items: flex-start; gap: 22px; padding: 28px; }
-.portrait { position: relative; flex: none; width: 112px; height: 112px; border-radius: 50%; background: var(--fill); }
+.portrait { position: relative; flex: none; width: 136px; height: 136px; border-radius: 50%; background: var(--fill); }
 .portrait img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 /* 狀態：小對話框加兩顆圓點，顏色和卡片相反 */
 .status { position: absolute; bottom: calc(100% - 24px); left: calc(100% - 22px); padding: 5px 12px; border-radius: 16px; background: var(--person-text); color: var(--person); font-size: 14px; line-height: 1.4; white-space: nowrap; }
@@ -96,7 +96,7 @@ section > :is(h1, h2) { margin-bottom: 14px; font: var(--serif); font-size: 25px
 @media (max-width: 960px) {
   .page { display: block; padding: min(88px, 14vh) 16px 168px; }
   .person { position: relative; top: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 18px; align-items: center; padding: 22px; }
-  .portrait { width: 84px; height: 84px; }
+  .portrait { width: 100px; height: 100px; }
   .status { bottom: calc(100% - 14px); left: calc(100% - 24px); font-size: 13px; }
   .intro { display: contents; }
   .intro > :first-child { padding-right: 36px; font-size: 32px; white-space: nowrap; }

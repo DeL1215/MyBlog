@@ -1,6 +1,6 @@
 /**
- * ASCII 背景：一池水和幾條錦鯉。
- * 波紋會貼著魚身散開；點水面有漣漪，附近的魚會游過來。
+ * ASCII 背景：一池水、幾條錦鯉和一群群小魚苗，水面上漂著睡蓮。
+ * 由下往上是：水底的影子、魚、水面的波紋、睡蓮。波紋從魚身上流過，遇到葉子才繞開；點水面有漣漪，附近的魚會游過來。
  * 系統設定「減少動態效果」時只畫一張靜止畫面。
  *
  * 省算力的做法：
@@ -10,7 +10,9 @@
  * - 每秒只更新約二十次；分頁切走時瀏覽器會自動停下。
  */
 import { HUE, PALETTES } from './palette';
-import { createKoi, halfWidth, JOINTS, plotKoi, plotShadow, swim, type Koi, type Point } from './koi';
+import { createKoi, plotKoi, plotShadow, swim, type Koi, type Point } from './koi';
+import { addShoals, dart, plotShoal, type Shoal } from './fry';
+import { drift, growLilies, plotLily, plotLilyShadow, type Lily } from './lily';
 import { makeWater, WAKE, type Ripple, type Spring } from './water';
 
 const GLYPHS = " .:-=+*o%#@~(_/|\\";
@@ -36,6 +38,10 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let paused = still;
   let school: Koi[] = [];
+  let shoals: Shoal[] = [];
+  let lilies: Lily[] = [];
+  /** 每片睡蓮上面疊著哪幾片 */
+  let overlaps: Lily[][] = [];
   let ripples: Ripple[] = [];
   let springs: Spring[] = [];
   let food: (Point & { left: number }) | undefined;
@@ -61,7 +67,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
   let shapes: Uint8Array[] = [];
   let image = new ImageData(1, 1);
   let pixels = new Uint32Array(image.data.buffer);
-  /** 這一列每格離最近的魚身多遠，以及往外的方向 */
+  /** 這一列每格離最近的葉子多遠，以及往外的方向 */
   let near = new Float32Array();
   let outX = new Float32Array();
   let outY = new Float32Array();
@@ -117,6 +123,8 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
     cells = new Uint16Array(columns * rows);
     shown = new Uint16Array(columns * rows);
     makeTiles();
+    lilies = growLilies(innerWidth, innerHeight);
+    overlaps = lilies.map((lily, i) => lilies.slice(i + 1).filter(({ home, radius }) => Math.hypot(home.x - lily.home.x, home.y - lily.home.y) < radius + lily.radius + 20));
   }
 
   function makeTiles() {
@@ -185,6 +193,29 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
     cells[row * columns + column] = encode(glyph, hue, tone);
   }
 
+  const hueOf = (cell: number) => Math.floor(cell / TONES) % HUES;
+  const isKoi = (cell: number) => hueOf(cell) >= HUE.white && hueOf(cell) <= HUE.fin;
+
+  /** 把魚身上的一格調暗 */
+  function shade(x: number, y: number) {
+    const column = Math.floor(x / cellWidth);
+    const row = Math.floor(y / cellHeight);
+    if (column < 0 || row < 0 || column >= columns || row >= rows) return;
+    const at = row * columns + column;
+    if (isKoi(cells[at])) cells[at] -= Math.min(cells[at] % TONES, 5);
+  }
+
+  /** 水面的一筆畫在水裡的東西上：字元用波紋的，底色留著；受光的那側亮、線中間暗 */
+  function submerge(cell: number, wave: number) {
+    const glyph = Math.floor(wave / TONES / HUES);
+    if (glyph === CODE['.']) return cell;
+    const hue = hueOf(cell);
+    const tone = cell % TONES;
+    const lit = hueOf(wave) === HUE.foam;
+    if (hue === HUE.shadow) return (glyph * HUES + hue) * TONES + (lit ? 15 : 0);
+    return (glyph * HUES + hue) * TONES + (lit ? Math.min(15, tone + 5) : Math.max(0, tone - 3));
+  }
+
   function claim(x: number, y: number) {
     const column = Math.floor(x / cellWidth);
     const row = Math.floor(y / cellHeight);
@@ -193,6 +224,23 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
     if (stamps[at] === stamp || cover[at] === SOLID) return false;
     stamps[at] = stamp;
     return true;
+  }
+
+  /** 魚苗要去的地方：盡量挑沒被卡片蓋住、離其他群遠的水面 */
+  function spot(): Point {
+    if (moved) measure();
+    let best = { x: innerWidth / 2, y: innerHeight / 2 };
+    let most = -1;
+    for (let i = 0; i < 40; i++) {
+      const place = { x: innerWidth * (0.03 + Math.random() * 0.94), y: innerHeight * (0.04 + Math.random() * 0.92) };
+      const around = [[-14, 0], [14, 0], [0, 14]].every(([dx, dy]) => {
+        const [column, row] = [Math.floor((place.x + dx) / cellWidth), Math.floor((place.y + dy) / cellHeight)];
+        return column < 0 || row < 0 || column >= columns || row >= rows || cover[row * columns + column] === OPEN;
+      });
+      const apart = Math.min(600, ...shoals.map(({ goal }) => Math.hypot(goal.x - place.x, goal.y - place.y)));
+      if (around && apart > most) [most, best] = [apart, place];
+    }
+    return best;
   }
 
   /** 冒出一個新水圈：挑沒被卡片蓋住、離其他水圈遠的地方 */
@@ -216,40 +264,40 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
     springs.push({ ...best, size, age, life: 32 + Math.random() * 20 });
   }
 
+  /** 把半寬 half 的圓算進這一列的 near：水離它多遠、往哪個方向 */
+  function hug(cx: number, cy: number, half: number, y: number) {
+    const reach = WAKE + half;
+    const dy = y - cy;
+    if (Math.abs(dy) >= reach) return;
+    const span = Math.sqrt(reach * reach - dy * dy);
+    // 兩格共用一個距離，寬度差不多等於一格的高度，看不出差別
+    const pair = cellWidth * 2;
+    const end = Math.min(near.length, Math.ceil((cx + span) / pair));
+    for (let i = Math.max(0, Math.floor((cx - span) / pair)); i < end; i++) {
+      const dx = (i + 0.5) * pair - cx;
+      const limit = near[i] + half;
+      const far = dx * dx + dy * dy;
+      if (far >= limit * limit) continue;
+      const d = Math.sqrt(far) || 1;
+      near[i] = d - half;
+      outX[i] = dx / d;
+      outY[i] = dy / d;
+    }
+  }
+
   /** 重算一列水面 */
   function flow(row: number) {
     const start = row * columns;
     const y = (row + 0.5) * cellHeight;
     near.fill(WAKE);
-    for (const { spine, length } of school) {
-      for (let j = 0; j < JOINTS; j += length < 170 ? 3 : length < 300 ? 2 : 1) {
-        const half = halfWidth(length, j / (JOINTS - 1));
-        const reach = WAKE + half;
-        const dy = y - spine[j].y;
-        if (Math.abs(dy) >= reach) continue;
-        const span = Math.sqrt(reach * reach - dy * dy);
-        // 兩格共用一個距離，寬度差不多等於一格的高度，看不出差別
-        const pair = cellWidth * 2;
-        const end = Math.min(near.length, Math.ceil((spine[j].x + span) / pair));
-        for (let i = Math.max(0, Math.floor((spine[j].x - span) / pair)); i < end; i++) {
-          const dx = (i + 0.5) * pair - spine[j].x;
-          const limit = near[i] + half;
-          const far = dx * dx + dy * dy;
-          if (far >= limit * limit) continue;
-          const d = Math.sqrt(far) || 1;
-          near[i] = d - half;
-          outX[i] = dx / d;
-          outY[i] = dy / d;
-        }
-      }
-    }
+    for (const { x, y: cy, radius, kind } of lilies) if (kind !== 'pink') hug(x, cy, radius, y);
     for (let column = 0; column < columns; column++) {
       const on = cover[start + column];
       if (on === SOLID) { pool[start + column] = 0; continue; }
       // 玻璃後面是模糊的，兩格算一次就夠
       if (on === GLASS && column % 2) { pool[start + column] = pool[start + column - 1]; continue; }
       const i = column >> 1;
-      // 兩格共用的距離補回左右半格；離魚很遠的不用補
+      // 兩格共用的距離補回左右半格；離葉子很遠的不用補
       const away = near[i] < WAKE ? Math.max(0, near[i] + outX[i] * cellWidth * (column % 2 ? 0.5 : -0.5)) : WAKE;
       pool[start + column] = water((column + 0.5) * cellWidth, y, clock, away, outX[i], outY[i], ripples, springs);
     }
@@ -267,11 +315,18 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
 
     cells.set(pool);
     // 影子全部先畫，魚才不會被別條魚的影子蓋到
+    for (const lily of lilies) plotLilyShadow(lily, cellWidth, cellHeight, put);
     for (const koi of school) plotShadow(koi, 4, put);
+    for (const shoal of shoals) plotShoal(shoal, put);
     for (const koi of school) {
       stamp++;
       plotKoi(koi, 4, put, claim);
     }
+    // 魚在水裡：葉子的影子落在魚背上，水面的波紋從上面流過
+    for (const lily of lilies) plotLilyShadow(lily, cellWidth, cellHeight, shade);
+    for (let at = 0; at < cells.length; at++) if (pool[at] && cells[at] !== pool[at]) cells[at] = submerge(cells[at], pool[at]);
+    // 睡蓮在水面上，蓋住從下面游過的魚
+    for (const [i, lily] of lilies.entries()) plotLily(lily, overlaps[i], cellWidth, cellHeight, put);
 
     if (panes.length) haze.fill(0);
     let [first, end, top, bottom] = [columns, 0, rows, 0];
@@ -355,9 +410,11 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
   function stock() {
     const [width, height] = [innerWidth, innerHeight];
     const count = Math.max(4, Math.min(8, Math.round((width * height) / 215000)));
-    school = createKoi(count, width, height, width < 700 ? 0.5 : 1);
+    school = createKoi(count, width, height, width < 700 ? 0.6 : 1);
     // 先游一段，一開始就有自然的姿態
     for (let i = 0; i < 300; i++) swim(school, 0.05, width, height);
+    shoals = [];
+    addShoals(shoals, Math.max(1, Math.min(3, Math.round((width * height) / 430000))), width < 700 ? 0.8 : 1, spot);
   }
 
   function tick(time: number) {
@@ -381,6 +438,8 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
       }
       if (food && (food.left -= dt) < 0) food = undefined;
       swim(school, dt, innerWidth, innerHeight, food);
+      dart(shoals, dt, clock, school, ripples, spot);
+      drift(lilies, dt, clock, school, ripples, pass === 0);
     }
     draw();
     cost += (performance.now() - begin - cost) * 0.1;

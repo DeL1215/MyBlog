@@ -22,8 +22,8 @@ export interface Koi {
 
 export const JOINTS = 18;
 const TAU = Math.PI * 2;
-/** 每條魚的身長，由大到小差約四倍 */
-const LENGTHS = [500, 170, 340, 125, 250, 410, 145, 205];
+/** 每條魚的身長，由大到小差約三倍 */
+const LENGTHS = [370, 150, 265, 125, 200, 310, 135, 172];
 /** 每條魚的個性：平常游多快。大致小魚快、大魚慢，但各有例外 */
 const PACES = [0.62, 1.45, 1.1, 1.9, 0.75, 0.85, 1.2, 1.6];
 const turnTo = (from: number, to: number) => ((((to - from) % TAU) + TAU * 1.5) % TAU) - Math.PI;

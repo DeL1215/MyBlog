@@ -3,7 +3,7 @@
  * - 水流：粗的線像河道一樣蜿蜒，中間深、兩側淡，會慢慢改道。
  *   做法是把一排平行線左右推、上下推、再推一次；這種推法不會讓線相交或圍成圈。
  * - 水圈：幾處從中心一圈圈往外盪的粗線，慢慢出現、慢慢消失，再換地方。
- * - 魚的水痕：貼著魚身的圈，慢慢往外散、變淡。
+ * - 葉子的水痕：貼著葉緣的圈，慢慢往外散、變淡。
  * - 漣漪：點水或偶爾落下的水滴，同心圓往外擴。
  * 顏色跟著位置和時間慢慢變：青、靛、苔綠，粗線靠光的那側帶一道水沫白。
  * 水流會繞開其他幾種線，不會疊在一起。
@@ -13,7 +13,7 @@ import type { Point } from './koi';
 /** 水圈的中心；size 是最外圈半徑，life 是總共維持幾秒 */
 export interface Spring extends Point { age: number; life: number; size: number }
 export interface Ripple extends Point { age: number; strength: number }
-/** 魚身周圍多遠以內是水痕，水流到這裡為止 */
+/** 葉子周圍多遠以內是水痕，水流到這裡為止 */
 export const WAKE = 84;
 
 const SPACING = 92;
@@ -74,13 +74,13 @@ export function makeWater(paint: Paint) {
   }
 
   /**
-   * 算出一格水面。x、y 是像素，t 是秒；away 是離最近魚身的距離，(nx, ny) 是從魚身往外的方向。
+   * 算出一格水面。x、y 是像素，t 是秒；away 是離最近葉子的距離，(nx, ny) 是從葉子往外的方向。
    */
   return function water(x: number, y: number, t: number, away: number, nx: number, ny: number, ripples: Ripple[], springs: Spring[]) {
     let clear = 0;
 
     if (away < WAKE) {
-      // 圈從魚身出發，越遠越淡；線斷斷續續才輕
+      // 圈從葉緣出發，越遠越淡；線斷斷續續才輕
       const k = away - ((t * 9) % RING);
       const d = k - Math.round(k / RING) * RING;
       const fade = away / WAKE;

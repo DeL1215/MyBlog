@@ -105,4 +105,6 @@ section > :is(h1, h2) { margin-bottom: 6px; font: var(--serif); font-size: 25px;
 .prose :not(pre) > code { padding: 2px 6px; background: var(--fill); font-size: .85em; }
 .prose table { display: block; overflow-x: auto; border-spacing: 0; }
 .prose th, .prose td { padding: 6px 32px 6px 0; font-weight: 400; text-align: left; }
-.prose th { color: var(--muted); }
+.prose :is(th, td) { overflow-wrap: normal; }
+.prose th { color: var(--muted); white-space: nowrap; }
+@media (max-width: 960px) { .prose :is(th, td) { padding-right: 14px; } }

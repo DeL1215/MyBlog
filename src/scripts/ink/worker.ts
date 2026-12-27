@@ -5,6 +5,7 @@
  *
  * 畫面分兩層：底下是暈開的淡墨（一格一點，放大後自然是糊的），上面是照濃淡挑的字。
  */
+import { aside } from '../ascii/aside';
 import { clamp, cloudy, mix, noise, smooth, speckle, type Rgb } from '../ascii/noise';
 import { fit, makePicker, measureGlyphs, serve, type Stage } from '../ascii/print';
 import { AT, between, bristles, HALF, lean, makeBrush, NODES, paintShark, tabulate, type Print } from './brush';
@@ -36,6 +37,8 @@ const LOBES = [
 /** 尾柄最細的地方，和尾鰭後緣的缺口 */
 const [STALK, NOTCH] = [0.89, 1.02];
 
+/** 夜晚的配角濃一點 */
+const NIGHT = 1.15;
 /** 顏色從純墨到純朱紅分幾階 */
 const MIXES = 5;
 
@@ -43,7 +46,8 @@ interface Spine { x: Float32Array; y: Float32Array; dx: Float32Array; dy: Float3
 const makeSpine = (): Spine => ({ x: new Float32Array(NODES), y: new Float32Array(NODES), dx: new Float32Array(NODES), dy: new Float32Array(NODES) });
 
 serve(async ({ width, height, day, ratio }): Promise<Stage> => {
-  const paint = PAINT[day ? 'day' : 'night'];
+  const paintOf = (day: boolean) => PAINT[day ? 'day' : 'night'];
+  const paint = paintOf(day);
   const small = width < 700;
   const tile: [number, number] = small ? [5, 9] : [7, 12];
   const [columns, rows] = [ceil(width / tile[0]), ceil(height / tile[1])];
@@ -66,7 +70,8 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
   ] as const).map(([x, y, w, h, scale, strength, way, start]) => ({ strength, orbit: { cx: x * width, cy: y * height, rx: w * width, ry: h * height, way, start, length: length * scale, lap: 30 + 26 * (1 - scale), hunts: false, extra: scale < 0.4 } satisfies Orbit }));
   const swim = startSwim(width, height, [{ ...hero, start: -0.3 }, { ...hero, start: PI - 0.3 }, ...far.map(({ orbit }) => orbit)]);
 
-  const tooth = makeTooth(ceil(width * ratio), ceil(height * ratio), ratio, paint.paper);
+  const toothOf = (day: boolean): Parameters<typeof makeTooth> => [ceil(width * ratio), ceil(height * ratio), ratio, paintOf(day).paper];
+  const tooth = makeTooth(...toothOf(day));
   const drawWater = makeWater({ columns, rows, tile, fine: FINE, tall: TALL, cx, cy, rx, ry, size });
 
   const ink = new Float32Array(wide * high);
@@ -212,7 +217,7 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
   }
   const sharks = swim.swimmers.map((swimmer, i) => {
     const near = swimmer.orbit.hunts;
-    const strength = near ? 1 : far[i - 2].strength * (day ? 1 : 1.15);
+    const strength = near ? 1 : far[i - 2].strength * (day ? 1 : NIGHT);
     return { swimmer, near, strength, shown: 1, stain: new Float32Array(NODES), spine: makeSpine(), thread: makeBrush(7 + i * 13), print: paintShark(swimmer.orbit.length, 7 + i * 13, near ? 6 * max(0.62, size) : 4, near ? 1 : 0.7) };
   });
   type Shark = (typeof sharks)[number];
@@ -285,7 +290,8 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
   const washSheet = new OffscreenCanvas(columns, rows);
   const washPen = washSheet.getContext('2d')!;
   const washData = washPen.createImageData(columns, rows);
-  const mixes = Array.from({ length: MIXES }, (_, i) => mix(paint.ink, paint.red, (i / (MIXES - 1)) ** 0.7));
+  const mixesOf = ({ ink, red }: { ink: Rgb; red: Rgb }) => Array.from({ length: MIXES }, (_, i) => mix(ink, red, (i / (MIXES - 1)) ** 0.7));
+  const mixes = mixesOf(paint);
   const colours = mixes.map(([r, g, b]) => Array.from({ length: SHADES + 1 }, (_, i) => `rgb(${r} ${g} ${b} / ${i / SHADES})`));
   /** 每格現在該寫什麼、已經寫了什麼 */
   const wantedText = new Array<string>(count).fill('');
@@ -523,8 +529,9 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
   /** 也是用字元拼的，只是字小一號；「丹」留白，邊緣缺幾塊像拓印沒蓋滿。只畫一次 */
   const [sealAcross, sealDown] = [24, 14];
   const [grainX, grainY] = [round((small ? 3 : 4) * ratio), round((small ? 5 : 7) * ratio)];
-  const seal = new OffscreenCanvas(sealAcross * grainX, sealDown * grainY);
-  {
+  function makeSeal(day: boolean) {
+    const paint = paintOf(day);
+    const seal = new OffscreenCanvas(sealAcross * grainX, sealDown * grainY);
     const [w, h] = [seal.width, seal.height];
     const plate = new OffscreenCanvas(w, h);
     const carve = plate.getContext('2d', { willReadFrequently: true })!;
@@ -563,10 +570,25 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
       print.fillStyle = `rgb(${paint.red.map((v) => round(day ? v * (0.92 - 0.2 * weight) : min(255, v * 1.16 + 14))).join(' ')} / ${0.7 + 0.3 * weight})`;
       print.fillText(glyph, (column + 0.5) * grainX, (row + 0.52) * grainY);
     }
+    return seal;
   }
+  const seal = makeSeal(day);
 
   const sealAt: [number, number] = [round((small ? 18 : 72) * ratio), round((height - (small ? 154 : 150)) * ratio)];
-  const press = await makePress({ ...paint, columns, rows, tile: [tw, th], wide, high, colours: mixes, shades: SHADES, shapes, font: pen.font, tooth, seal, sealAt });
+  const press = await makePress({ columns, rows, tile: [tw, th], wide, high, mixes: MIXES, shades: SHADES, shapes, font: pen.font, sealAt }, { ...paint, colours: mixes, tooth, seal });
+  /** 深淺兩套紙和顏色，換色時直接換上去 */
+  const wardrobe = new Map<boolean, Promise<() => void>>();
+  if (press) wardrobe.set(day, Promise.resolve(press.tailor({ ...paint, colours: mixes, tooth, seal })));
+  function prepare(day: boolean) {
+    const old = wardrobe.get(day);
+    if (old) return old;
+    const next = aside<ImageBitmap>(new Worker(new URL('./painter.ts', import.meta.url), { type: 'module' }), toothOf(day))
+      .then((tooth) => press!.tailor({ ...paintOf(day), colours: mixesOf(paintOf(day)), tooth, seal: makeSeal(day) }));
+    wardrobe.set(day, next);
+    next.catch(() => wardrobe.delete(day));
+    return next;
+  }
+  let worn = day;
   if (!press) {
     const { font } = pen;
     glyphs = new OffscreenCanvas(columns * tw, rows * th);
@@ -581,6 +603,16 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
     look: () => null,
     whole: true,
     take: press && (() => press.take()),
+    foresee: press && (() => { if (wardrobe.size < 2) prepare(!day).catch(() => {}); }),
+    dress: press && (async (order) => {
+      const wear = await prepare(order.day);
+      return () => {
+        wear();
+        if (order.day === worn) return;
+        worn = order.day;
+        for (const shark of sharks) if (!shark.near) shark.strength *= worn ? 1 / NIGHT : NIGHT;
+      };
+    }),
     cover(cells) { hidden = cells; },
     step(seconds) {
       swim.step(seconds);

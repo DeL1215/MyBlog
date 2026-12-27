@@ -4,7 +4,7 @@
  *
  * 分四步：慢的那層（底圖、裂縫、舊傷痕）→ 會動的東西 → 每格量明暗並挑字 → 印成一張。
  */
-import { HEAD, LAY, makeAtlas, openGpu, refuse } from '../ascii/gpu';
+import { HEAD, LAY, makeAtlas, openGpu, refuse, type Gpu, type Texture } from '../ascii/gpu';
 import { noiseTable, type Rgb } from '../ascii/noise';
 import { GLYPHS, sampleSpots, type Mark, type Stage } from '../ascii/print';
 import { HEAL, scorchSize, type Brush, type Crack } from './brush';
@@ -19,17 +19,27 @@ const FREE = 255;
 
 export interface Letter { index: number; column: number; row: number }
 export interface Plate {
-  scene: Scene;
   /** 一格字的實際像素 */
   tile: [number, number];
   font: string;
   shapes: number[][];
+  /** 逃生船有幾個字 */
+  letters: number;
+}
+/** 跟深淺色有關的東西，換色時整套換掉 */
+export interface Dress {
+  scene: Scene;
   style: Stage['style'];
   /** 逃生船的字，每個字一格，連底色先畫好 */
-  sign: OffscreenCanvas; letters: number;
+  sign: OffscreenCanvas;
   person: OffscreenCanvas | null; personAt: [number, number];
 }
 export interface Forge extends Brush {
+  /** 現在穿的這一套 */
+  look: Look;
+  /** 備好另一套，不影響現在的畫面 */
+  tailor(dress: Dress): Promise<Look>;
+  wear(look: Look): void;
   /** 底圖上的字變了 */
   relabel(): void;
   take(letters: Letter[]): ImageBitmap | undefined;
@@ -224,7 +234,7 @@ uniform sampler2D from; out vec4 result;
 void main() { result = vec4(texelFetch(from, ivec2(gl_FragCoord.xy), 0).rgb, 1.); }`;
 
 /** 和 print.ts 的 drawCell、worker.ts 的 look 同一套規則 */
-const pickShader = ({ scene: { cell: [w, h], width, height, day, small }, shapes, letters, style }: Plate) => `${HEAD}
+const pickShader = ({ shapes, letters }: Plate, { scene: { cell: [w, h], width, height, day, small }, style }: Dress) => `${HEAD}
 uniform sampler2D now, base, globe, marks, markInks;
 uniform vec3 shapes[${shapes.length * 2}];
 uniform ivec2 spots[30], letters[${letters}];
@@ -303,51 +313,62 @@ function parse(colour: string) {
   return [r, g, b, a * 2.55];
 }
 
-export async function makeForge(plate: Plate): Promise<Forge | undefined> {
-  const { scene, tile: [tw, th], shapes, letters } = plate;
-  const { width, height, day, columns, rows, cell, radius: R, middle, air } = scene;
+export type Look = Awaited<ReturnType<typeof sew>>;
+/** 把一套底圖送進顯示卡，編好照這一套畫的程式 */
+async function sew(gpu: Gpu, plate: Plate, dress: Dress, { table, now, paper, mark, ink }: Record<'table' | 'now' | 'paper' | 'mark' | 'ink', Texture>) {
+  const { gl, texture, picture, upload, program } = gpu;
+  const { tile: [tw, th], shapes } = plate;
+  const { scene } = dress;
+  const { width, height, day, columns, rows, cell, air } = scene;
+  const base = texture(width, height, gl.RGB16F);
+  upload(base, gl.RGB, scene.colours);
+  const [land, globe] = [scene.land, scene.globe].map((from) => {
+    const one = texture(width, height, gl.R8);
+    upload(one, gl.RED, from.map((v) => v * 255));
+    return one;
+  });
+  const sky: Record<string, Texture> = {};
+  if (air) {
+    sky.air = texture(air.wide, air.keep.length / air.wide, gl.RGBA32F);
+    upload(sky.air, gl.RGBA, Float32Array.from({ length: air.keep.length * 4 }, (_, i) => (i % 4 === 3 ? air.keep[i >> 2] : air.light[(i >> 2) * 3 + (i % 4)])));
+  }
+  const marks = texture(columns, rows, gl.R8);
+  const markInks = texture(columns, rows, gl.RGBA8);
+  const [atlas, sign] = [makeAtlas(LETTERS, [tw, th], plate.font, day ? [70, 80, 84] : [170, 170, 170]), dress.sign].map(picture);
+  const person = dress.person && picture(dress.person);
+
+  const items = await program(itemShader(scene), { table, land, ...sky }, itemCorners(scene));
+  const cracking = await program(CRACK, { table, ...sky }, crackCorners(scene));
+  const picking = await program(pickShader(plate, dress), { now, ...(day ? { base, globe, marks, markInks } : {}) });
+  gl.uniform3fv(picking.at('shapes'), shapes.flat());
+  gl.uniform2iv(picking.at('spots'), sampleSpots(cell).flat(2));
+  const printing = await program(PRINT(Boolean(person)), { paper, mark, ink, atlas, sign, ...(person ? { person } : {}) });
+  gl.uniform2i(printing.at('page'), columns * tw, rows * th);
+  gl.uniform2i(printing.at('tile'), tw, th);
+  if (person) gl.uniform2i(printing.at('personAt'), ...dress.personAt);
+  const [far, strength, seed, clock] = ['far', 'strength', 'seed', 'clock'].map(cracking.at);
+  return { scene, base, marks, markInks, items, cracking, crackAt: { far, strength, seed, clock }, picking, lettersAt: picking.at('letters'), printing };
+}
+
+export async function makeForge(plate: Plate, first: Dress): Promise<Forge | undefined> {
+  const { tile: [tw, th], letters } = plate;
+  const { width, height, columns, rows, radius: R, middle } = first.scene;
   const [pageW, pageH] = [columns * tw, rows * th];
   const gpu = openGpu(pageW, pageH, max(width, height, LETTERS.length * tw));
   // 要能把帶小數的顏色疊起來
   if (!gpu?.gl.getExtension('EXT_color_buffer_float')) return;
-  const { gl, texture, picture, upload, frame, program, fill, later } = gpu;
+  const { gl, texture, upload, frame, program, fill, later } = gpu;
 
   try {
     const table = texture(512, 1, gl.R32F);
     upload(table, gl.RED, noiseTable());
-    const base = texture(width, height, gl.RGB16F);
-    upload(base, gl.RGB, scene.colours);
-    const [land, globe] = [scene.land, scene.globe].map((from) => {
-      const one = texture(width, height, gl.R8);
-      upload(one, gl.RED, from.map((v) => v * 255));
-      return one;
-    });
     const [still, now] = [texture(width, height, gl.RGBA16F), texture(width, height, gl.RGBA16F)];
-    const sky: Record<string, ReturnType<typeof texture>> = {};
-    if (air) {
-      sky.air = texture(air.wide, air.keep.length / air.wide, gl.RGBA32F);
-      upload(sky.air, gl.RGBA, Float32Array.from({ length: air.keep.length * 4 }, (_, i) => (i % 4 === 3 ? air.keep[i >> 2] : air.light[(i >> 2) * 3 + (i % 4)])));
-    }
-    const marks = texture(columns, rows, gl.R8);
-    const markInks = texture(columns, rows, gl.RGBA8);
     const [paper, mark, ink] = Array.from({ length: 3 }, () => texture(columns, rows, gl.RGBA8));
-    const [atlas, sign] = [makeAtlas(LETTERS, [tw, th], plate.font, day ? [70, 80, 84] : [170, 170, 170]), plate.sign].map(picture);
-    const person = plate.person && picture(plate.person);
     const [toStill, toNow, toPick] = [frame(still), frame(now), frame(paper, mark, ink)];
-
-    const items = await program(itemShader(scene), { table, land, ...sky }, itemCorners(scene));
-    const cracking = await program(CRACK, { table, ...sky }, crackCorners(scene));
-    const [farAt, strengthAt, seedAt, clockAt] = ['far', 'strength', 'seed', 'clock'].map(cracking.at);
     const copying = await program(COPY, {});
     const copyFrom = copying.at('from');
-    const picking = await program(pickShader(plate), { now, ...(day ? { base, globe, marks, markInks } : {}) });
-    gl.uniform3fv(picking.at('shapes'), shapes.flat());
-    gl.uniform2iv(picking.at('spots'), sampleSpots(cell).flat(2));
-    const lettersAt = picking.at('letters');
-    const printing = await program(PRINT(Boolean(person)), { paper, mark, ink, atlas, sign, ...(person ? { person } : {}) });
-    gl.uniform2i(printing.at('page'), pageW, pageH);
-    gl.uniform2i(printing.at('tile'), tw, th);
-    if (person) gl.uniform2i(printing.at('personAt'), ...plate.personAt);
+    const tailor = (dress: Dress) => sew(gpu, plate, dress, { table, now, paper, mark, ink });
+    let look = await tailor(first);
 
     /** 一份待畫清單；先列的先畫，後面的疊在上面 */
     function list() {
@@ -380,7 +401,7 @@ export async function makeForge(plate: Plate): Promise<Forge | undefined> {
         },
         draw() {
           if (!count) return;
-          gl.useProgram(items.made);
+          gl.useProgram(look.items.made);
           gl.bindVertexArray(shape);
           gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
           if (room < data.length) gl.bufferData(gl.ARRAY_BUFFER, (room = data.length) * 4, gl.DYNAMIC_DRAW);
@@ -418,7 +439,8 @@ export async function makeForge(plate: Plate): Promise<Forge | undefined> {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     };
     const relabel = () => {
-      if (!day) return;
+      const { scene, marks, markInks } = look;
+      if (!scene.day) return;
       const code = (one: Mark | null | undefined) => (one ? max(0, LETTERS.indexOf(one[0])) : FREE);
       upload(marks, gl.RED, Uint8Array.from({ length: columns * rows }, (_, at) => code(scene.marks[at])));
       const inks = new Uint8Array(columns * rows * 4);
@@ -429,8 +451,15 @@ export async function makeForge(plate: Plate): Promise<Forge | undefined> {
     if (gl.getError()) throw new Error('webgl');
 
     const nothing = new Uint8Array(0);
-    return {
+    const forge: Forge = {
       relabel,
+      look,
+      tailor,
+      wear(next) {
+        look = next;
+        settled = false;
+        forge.finish();
+      },
       fresh() { quick.clear(); },
       slowly(draw) {
         slow.clear();
@@ -458,16 +487,17 @@ export async function makeForge(plate: Plate): Promise<Forge | undefined> {
         gl.viewport(0, 0, width, height);
         if (!settled) {
           settled = true;
-          copy(base, toStill);
-          gl.useProgram(cracking.made);
+          copy(look.base, toStill);
+          const { far, strength, seed, clock: time } = look.crackAt;
+          gl.useProgram(look.cracking.made);
           const kept = new Set<Crack>();
           for (const [crack, open, clock] of tears) {
             kept.add(crack);
             gl.bindVertexArray((sent.get(crack) ?? send(crack)).shape);
-            gl.uniform1f(farAt, open * (crack.length + 0.2));
-            gl.uniform1f(strengthAt, Math.min(1, open * 5));
-            gl.uniform1f(seedAt, crack.seed);
-            gl.uniform1f(clockAt, clock);
+            gl.uniform1f(far, open * (crack.length + 0.2));
+            gl.uniform1f(strength, Math.min(1, open * 5));
+            gl.uniform1f(seed, crack.seed);
+            gl.uniform1f(time, clock);
             gl.drawArrays(gl.POINTS, 0, crack.pixels.length / 4);
           }
           gl.bindVertexArray(null);
@@ -481,17 +511,18 @@ export async function makeForge(plate: Plate): Promise<Forge | undefined> {
       },
       take(spelled) {
         gl.viewport(0, 0, columns, rows);
-        gl.useProgram(picking.made);
+        gl.useProgram(look.picking.made);
         const places = new Int32Array(letters * 2).fill(-1);
         for (const { index, column, row } of spelled) places.set([column, row], index * 2);
-        gl.uniform2iv(lettersAt, places);
+        gl.uniform2iv(look.lettersAt, places);
         fill(toPick);
         gl.viewport(0, 0, pageW, pageH);
-        gl.useProgram(printing.made);
+        gl.useProgram(look.printing.made);
         fill(null);
         return gpu.take();
       },
     };
+    return forge;
   } catch (error) {
     refuse(error);
   }

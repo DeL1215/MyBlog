@@ -78,7 +78,7 @@ export function openGpu(width: number, height: number, largest: number) {
     gl,
     texture,
     /** 把畫布變成圖，顏色先乘好透明度 */
-    picture(from: OffscreenCanvas) {
+    picture(from: OffscreenCanvas | ImageBitmap) {
       const one = texture(from.width, from.height);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from);

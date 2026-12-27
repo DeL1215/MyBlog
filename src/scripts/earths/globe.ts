@@ -13,3 +13,14 @@ export const SUN = { day: unit(-0.45, -0.55, 0.72), night: unit(-0.62, -0.6, 0.4
 
 /** 一格字的大小（CSS 像素），手機小一點 */
 export const cellSize = (width: number): [number, number] => (width < 700 ? [5, 8] : [6, 10]);
+
+/** 下載烘好的地表圖，左右各一顆 */
+export async function loadGlobes(source: string) {
+  const answer = await fetch(source);
+  if (!answer.ok) throw new Error(`${source} ${answer.status}`);
+  const image = await createImageBitmap(await answer.blob());
+  const sheet = new OffscreenCanvas(SIDE * 2, SIDE);
+  const pen = sheet.getContext('2d', { willReadFrequently: true })!;
+  pen.drawImage(image, 0, 0);
+  return pen.getImageData(0, 0, sheet.width, sheet.height);
+}

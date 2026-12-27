@@ -24,8 +24,9 @@ const MOST_SHIPS = 3;
 const SLOW = 0.25;
 
 export function startBattle(scene: Scene, brush: Brush) {
-  const { width, height, day, small, radius: R, angle, axis, gap, middle, earths, globe } = scene;
+  const { width, height, small, radius: R, angle, axis, gap, middle, earths, globe } = scene;
   const { blob } = brush;
+  let { day } = scene;
   const Z = small ? 0.62 : 1;
   let clock = 0;
   let wait = SLOW;
@@ -140,7 +141,7 @@ export function startBattle(scene: Scene, brush: Brush) {
   }
 
   // ---- 導彈和爆炸 ----
-  const TRAILS: { trail: Rgb; head: Rgb }[] = day
+  const trails = (): { trail: Rgb; head: Rgb }[] => day
     ? [{ trail: [250, 252, 250], head: [28, 64, 104] }, { trail: [196, 84, 46], head: [134, 36, 20] }]
     : [{ trail: [118, 180, 236], head: [232, 246, 255] }, { trail: [255, 138, 78], head: [255, 238, 206] }];
   let shots: Shot[] = [];
@@ -177,7 +178,7 @@ export function startBattle(scene: Scene, brush: Brush) {
       const t = min(1, shot.age);
       // 起飛慢，越飛越快
       const now = t * t * (1.9 - 0.9 * t);
-      const { trail, head } = TRAILS[shot.who];
+      const { trail, head } = trails()[shot.who];
       if (shot.stopped < 0 && (shot.age >= 1 || shot.age >= shot.cut)) {
         shot.stopped = now;
         const landed = shot.age >= 1;
@@ -360,6 +361,8 @@ export function startBattle(scene: Scene, brush: Brush) {
   }
 
   return {
+    /** 換深淺色，仗照打 */
+    dress(on: boolean) { day = on; },
     /** 往前走 dt 秒，回傳哪些格子要重畫 */
     step(dt: number) {
       brush.fresh();

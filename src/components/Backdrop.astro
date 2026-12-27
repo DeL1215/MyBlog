@@ -76,8 +76,9 @@
 <style>
   canvas { position: fixed; z-index: -1; top: 0; left: 0; pointer-events: none; }
   /* 湖底的剪紙；程式還沒跑時先是單色的水 */
-  .lake { z-index: -2; width: 100%; height: 100%; background: var(--water); }
-  .ascii { width: 100%; height: 100lvh; }
+  .lake { z-index: -2; width: 100vw; height: 100%; background: var(--water); }
+  /* 寬度用 vw：收起內容時捲軸會消失，用 % 寬度會跟著變，整個場景就得重做 */
+  .ascii { width: 100vw; height: 100lvh; }
   /* data-backdrop 是真正準備好的場景，會比 data-scene 晚一點。上面的疊著淡入，底下的等蓋滿了才藏起來 */
   .ascii, :global([data-backdrop]:not([data-backdrop='pond'])) > :global(body) :is(.lake, .water) { visibility: hidden; transition: visibility 0s .5s, opacity 0s .5s; }
   .ascii { opacity: 0; }

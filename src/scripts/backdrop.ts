@@ -47,8 +47,10 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
   const context = canvas.getContext('2d')!;
 
   let awake = true;
-  /** 睡著時視窗大小或深淺色變過，醒來要重做 */
+  /** 睡著時視窗大小變過，醒來要重做 */
   let stale = false;
+  /** 睡著時只有深淺色變過 */
+  let faded = false;
   /** 還沒畫過 */
   let fresh = true;
   let paused = still;
@@ -82,6 +84,9 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
   let palette = PALETTES[dressed];
   /** 湖底縮成很小的一張，放大後是模糊的，給玻璃卡片用 */
   const haziness = document.createElement('canvas');
+  /** 畫過的湖底留著，切換深淺色時不用重畫 */
+  let lakes: Partial<Record<'dark' | 'light', ImageData>> = {};
+  let lakeSize = '';
   let tiles: Uint32Array[] = [];
   let shapes: Uint8Array[] = [];
   let image = new ImageData(1, 1);
@@ -148,7 +153,9 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
   }
 
   function paintBed() {
-    const lake = paintLake(pickTheme(), innerWidth, innerHeight, ratio);
+    const size = [innerWidth, innerHeight, ratio].join();
+    if (size !== lakeSize) [lakeSize, lakes] = [size, {}];
+    const lake = (lakes[dressed] ??= paintLake(dressed, innerWidth, innerHeight, ratio));
     bed.width = lake.width;
     bed.height = lake.height;
     bed.getContext('2d')!.putImageData(lake, 0, 0);
@@ -546,18 +553,15 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
     request();
   });
   addEventListener('scroll', shift, { passive: true });
-  // 切換深淺色：圖塊換色重做，整張重貼
+  // 切換深淺色
   new MutationObserver(() => {
     // 重新設成一樣的值也會通知，不要白做
     if (pickTheme() === dressed) return;
     dressed = pickTheme();
-    if (!awake) { stale = true; return; }
-    palette = PALETTES[dressed];
-    paintBed();
-    tiles = [];
-    tints = [];
-    shown.fill(0xffff);
-    shift();
+    if (awake) {
+      dye();
+      shift();
+    } else faded = true;
   }).observe(root, { attributeFilter: ['data-theme'] });
   new ResizeObserver(shift).observe(document.body);
   addEventListener('click', (event) => {
@@ -567,9 +571,19 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
     scatter(pellets, at);
   });
 
+  /** 圖塊換色重做，整張重貼 */
+  function dye() {
+    palette = PALETTES[dressed];
+    paintBed();
+    tiles = [];
+    tints = [];
+    shown.fill(0xffff);
+  }
   /** 睡著時視窗大小或深淺色變過，重做一次 */
   function refresh() {
     fresh = false;
+    if (faded && !stale) dye();
+    faded = false;
     if (!stale) return;
     stale = false;
     palette = PALETTES[dressed];
@@ -593,7 +607,7 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
       shift();
     },
     warm() {
-      if (awake || !(stale || fresh)) return;
+      if (awake || !(stale || faded || fresh)) return;
       refresh();
       draw();
     },

@@ -16,15 +16,25 @@ export interface Sheet {
   tile: [number, number];
   /** 一格分成幾點；朱紅和底下的影子各是另外的格數 */
   wide: number; high: number;
-  paper: Rgb; ink: Rgb; red: Rgb; wash: number;
-  /** 墨到朱紅每一階的顏色 */
-  colours: Rgb[]; shades: number;
+  /** 墨到朱紅分幾階、濃淡分幾階 */
+  mixes: number; shades: number;
   /** 每個字在六個位置的濃淡 */
   shapes: number[][];
   font: string;
-  tooth: OffscreenCanvas; seal: OffscreenCanvas; sealAt: [number, number];
+  sealAt: [number, number];
 }
-export interface Press { draw(ink: Float32Array, red: Float32Array, shadow: Float32Array): void; take(): ImageBitmap | undefined }
+/** 跟深淺色有關的東西，換色時整套換掉 */
+export interface Dress {
+  paper: Rgb; ink: Rgb; red: Rgb; wash: number;
+  /** 墨到朱紅每一階的顏色 */
+  colours: Rgb[];
+  tooth: OffscreenCanvas | ImageBitmap; seal: OffscreenCanvas;
+}
+export interface Press {
+  /** 把一套送進顯示卡，回傳「換上去」的動作 */
+  tailor(dress: Dress): () => void;
+  draw(ink: Float32Array, red: Float32Array, shadow: Float32Array): void; take(): ImageBitmap | undefined;
+}
 
 /** 和處理器那邊同一套規則：六個位置的濃淡拉開對比，找最像的字 */
 const pickShader = (glyphs: number, mixes: number, shades: number) => `${HEAD}
@@ -111,8 +121,8 @@ void main() {
   result = vec4(lay(colour, seal, at - sealAt), 1.);
 }`;
 
-export async function makePress(sheet: Sheet): Promise<Press | undefined> {
-  const { columns, rows, tile: [tw, th], wide, high, colours, shades, shapes } = sheet;
+export async function makePress(sheet: Sheet, first: Dress): Promise<Press | undefined> {
+  const { columns, rows, tile: [tw, th], wide, high, mixes, shades, shapes } = sheet;
   const [pageW, pageH] = [columns * tw, rows * th];
   const gpu = openGpu(pageW, pageH, max(wide, high, GLYPHS.length * tw));
   if (!gpu) return;
@@ -122,24 +132,33 @@ export async function makePress(sheet: Sheet): Promise<Press | undefined> {
     const [inkMap, redMap, shadowMap] = ([[wide, high], [wide / 2, high / 2], [columns, rows]] as const).map(([w, h]) => texture(w, h, gl.R32F));
     const [tone, mark, spare, soft] = Array.from({ length: 4 }, () => texture(columns, rows, gl.RGBA8));
     const base = texture(columns, rows, gl.RGBA8, gl.LINEAR);
-    const [atlas, tooth, seal] = [makeAtlas(GLYPHS, [tw, th], sheet.font, sheet.ink), sheet.tooth, sheet.seal].map(picture);
     const [toPick, toSpare, toSoft, toBase] = [frame(tone, mark), frame(spare), frame(soft), frame(base)];
 
-    const picking = await program(pickShader(GLYPHS.length, colours.length, shades), { ink: inkMap, red: redMap, shadow: shadowMap });
+    const picking = await program(pickShader(GLYPHS.length, mixes, shades), { ink: inkMap, red: redMap, shadow: shadowMap });
     gl.uniform3fv(picking.at('shapes'), shapes.flat());
     const blurring = await program(BLUR, {});
     const washing = await program(WASH, { tone, soft });
-    for (const name of ['paper', 'ink', 'red'] as const) gl.uniform3fv(washing.at(name), unit(sheet[name]));
-    gl.uniform1f(washing.at('wash'), sheet.wash);
-    const printing = await program(printShader(colours.length, shades), { mark, base, atlas, tooth, seal });
+    const printing = await program(printShader(mixes, shades), { mark, base });
     gl.uniform2i(printing.at('page'), pageW, pageH);
     gl.uniform2i(printing.at('tile'), tw, th);
     gl.uniform2i(printing.at('sealAt'), ...sheet.sealAt);
-    gl.uniform3fv(printing.at('colours'), colours.flatMap(unit));
     const [from, way, reach] = ['from', 'way', 'reach'].map(blurring.at);
 
+    const tailor = (dress: Dress) => {
+      const sheets = { atlas: picture(makeAtlas(GLYPHS, [tw, th], sheet.font, dress.ink)), tooth: picture(dress.tooth), seal: picture(dress.seal) };
+      return () => {
+        gl.useProgram(washing.made);
+        for (const name of ['paper', 'ink', 'red'] as const) gl.uniform3fv(washing.at(name), unit(dress[name]));
+        gl.uniform1f(washing.at('wash'), dress.wash);
+        gl.useProgram(printing.made);
+        gl.uniform3fv(printing.at('colours'), dress.colours.flatMap(unit));
+        for (const [name, { unit: slot }] of Object.entries(sheets)) gl.uniform1i(printing.at(name), slot);
+      };
+    };
+    tailor(first)();
     if (gl.getError()) throw new Error('webgl');
     return {
+      tailor,
       draw(ink, red, shadow) {
         upload(inkMap, gl.RED, ink);
         upload(redMap, gl.RED, red);

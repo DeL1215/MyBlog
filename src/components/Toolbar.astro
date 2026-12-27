@@ -121,11 +121,11 @@
 
 <style>
   /* 橫的一條，固定飄在畫面底部正中間；顏色和板子相反（跟「努力中」一樣），疊在字上面才分得清楚。收起內容時留在原位，再按一次就回來 */
-  .controls { position: fixed; z-index: 1; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%; display: flex; gap: 2px; padding: 5px; border-radius: 27px; background: var(--text); box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 28%, transparent), 0 8px 24px rgb(0 0 0 / 28%); color: var(--surface); transform: translateX(-50%); transition: transform .28s ease; }
+  .controls { position: fixed; z-index: 1; bottom: max(20px, env(safe-area-inset-bottom)); left: 50vw; display: flex; gap: 2px; padding: 5px; border-radius: 27px; background: var(--text); box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 28%, transparent), 0 8px 24px rgb(0 0 0 / 28%); color: var(--surface); transform: translateX(-50%); transition: transform .28s ease; }
   /* 用鍵盤移到按鈕上時不收 */
   .away:not(:has(:focus-visible)) { transform: translate(-50%, calc(100% + 60px)); }
   /* 浮在工具列上方的一句話，不擋點擊 */
-  .hint { position: fixed; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 66px); left: 50%; margin: 0; padding: 4px 16px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text); font-size: 15px; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transform: translateX(-50%); transition: opacity .5s ease, visibility .5s; }
+  .hint { position: fixed; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 66px); left: 50vw; margin: 0; padding: 4px 16px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text); font-size: 15px; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transform: translateX(-50%); transition: opacity .5s ease, visibility .5s; }
   .hint.shown { opacity: 1; visibility: visible; }
   @media (prefers-reduced-motion: reduce) { .controls, .hint { transition: none; } }
   button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; color: inherit; font: inherit; font-size: 16px; white-space: nowrap; cursor: pointer; }

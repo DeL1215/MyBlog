@@ -33,19 +33,26 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
   let [width, height] = [0, 0];
   /** 現在這張圖是照哪種深淺色畫的 */
   let dressed: string | undefined;
+  /** 畫面上這張圖是第幾次準備出來的 */
+  let worn = -1;
   let building: Promise<void> | undefined;
   let settle: { done(): void; failed(error: Error): void } | undefined;
 
   /** 尺寸或深淺色變了就重畫底圖 */
   function build() {
+    const resized = canvas.clientWidth !== width || canvas.clientHeight !== height;
     [width, height] = [canvas.clientWidth, canvas.clientHeight];
     settle?.done();
     if (!width || !height) return;
     dressed = root.dataset.theme;
     const day = dressed !== 'dark';
-    busy = true;
+    // 只換深淺色時，換好之前舊的繼續動
+    if (!art || resized) {
+      busy = true;
+      worn = -1;
+    }
     measure();
-    tell({ type: 'build', id: ++builds, width, height, day, ratio: min(devicePixelRatio, 2), source: new URL(source(day), location.href).href });
+    tell({ type: 'build', id: ++builds, width, height, day, ratio: min(devicePixelRatio, 2), source: new URL(source(day), location.href).href, other: new URL(source(!day), location.href).href });
     building = new Promise<void>((done, failed) => { settle = { done, failed }; });
     const mine = building;
     mine.catch(() => {}).then(() => { if (building === mine) building = undefined; });
@@ -53,7 +60,7 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
   }
 
   worker.addEventListener('message', ({ data }: MessageEvent<Reply>) => {
-    if (data.id !== builds) {
+    if (data.id !== builds && ('error' in data || data.id !== worn)) {
       if ('image' in data) data.image.close();
       return;
     }
@@ -61,6 +68,7 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
       settle?.failed(new Error(data.error));
       return;
     }
+    worn = data.id;
     art?.close();
     art = data.image;
     size = data.size;
@@ -69,7 +77,7 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
       cost += (data.cost - cost) * 0.1;
     }
     fresh = true;
-    settle?.done();
+    if (data.id === builds) settle?.done();
     request();
   });
   worker.addEventListener('error', () => settle?.failed(new Error('worker')));
@@ -137,6 +145,7 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
   function outdated() {
     art?.close();
     art = undefined;
+    worn = -1;
     dressed = undefined;
     building = undefined;
   }

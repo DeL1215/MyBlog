@@ -6,7 +6,8 @@ import { clamp } from './noise';
 
 /** 卡片在畫面上的位置（CSS 像素） */
 export interface Pane { left: number; top: number; right: number; bottom: number }
-export interface Build { type: 'build'; id: number; width: number; height: number; day: boolean; ratio: number; source: string }
+/** source 是這種深淺色要下載的圖，other 是另一種的 */
+export interface Build { type: 'build'; id: number; width: number; height: number; day: boolean; ratio: number; source: string; other: string }
 export type Order =
   | Build
   | { type: 'cover'; panes: Pane[]; radius: number }
@@ -44,6 +45,10 @@ export interface Stage {
   whole?: boolean;
   /** 用顯示卡畫的場景自己交出整張圖，decorate 就不會用到；交不出來表示顯示卡不能用了，會重新準備一次 */
   take?(): ImageBitmap | undefined;
+  /** 只換深淺色：先備好，回傳「換上去」的動作，在那之前照舊的畫。沒有這個就整個重做 */
+  dress?(order: Build): Promise<() => void>;
+  /** 開始動了，可以先備好另一種深淺色 */
+  foresee?(): void;
   /** 字元之外另外畫的東西 */
   decorate?(pen: Pen, tile: Tile): void;
 }
@@ -211,7 +216,7 @@ export function serve(prepare: (order: Build) => Promise<Stage>) {
     if (stage!.take) {
       const image = stage!.take();
       if (image) send({ id: current, image, size: [stage!.columns * stage!.tile[0], stage!.rows * stage!.tile[1]], step, cost }, [image]);
-      else build(latest!).catch((error) => send({ id: current, error: String(error) }));
+      else begin(latest!);
       return;
     }
     if (!stage!.whole) copy.getContext('2d')!.drawImage(art, 0, 0);
@@ -257,16 +262,33 @@ export function serve(prepare: (order: Build) => Promise<Stage>) {
     deliver(true, 0);
   }
 
+  /** 只是換深淺色，就把現在這個場景換色，動的東西都不用停 */
+  function redress(order: Build, worn: Stage) {
+    latest = order;
+    worn.dress!(order).then((wear) => {
+      if (stage !== worn || latest !== order) return;
+      wear();
+      current = order.id;
+      deliver(true, 0);
+    }).catch(() => { if (latest === order) begin(order); });
+  }
+  const begin = (order: Build) => { build(order).catch((error) => send({ id: order.id, error: String(error) })); };
+
   addEventListener('message', ({ data }: MessageEvent<Order>) => {
-    if (data.type === 'build') build(data).catch((error) => send({ id: data.id, error: String(error) }));
+    if (data.type === 'build') {
+      const same = latest && data.width === latest.width && data.height === latest.height && data.ratio === latest.ratio;
+      if (same && stage?.dress) redress(data, stage);
+      else begin(data);
+    }
     else if (data.type === 'tap') stage?.tap?.(data.x, data.y);
     else if (data.type === 'step') {
       if (!stage) return;
-      const begin = performance.now();
+      stage.foresee?.();
+      const from = performance.now();
       const dirty = stage.step(data.seconds);
       drawAll(stage, (at) => dirty[at]);
       if (!stage.take) stage.decorate?.(pen, tile);
-      deliver(true, performance.now() - begin);
+      deliver(true, performance.now() - from);
     } else {
       cards = data;
       if (!stage) return;

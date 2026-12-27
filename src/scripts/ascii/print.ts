@@ -42,6 +42,8 @@ export interface Stage {
   tap?(x: number, y: number): void;
   /** decorate 每次都把整張圖重畫，不用留著上一張，也不用先塗格子 */
   whole?: boolean;
+  /** 用顯示卡畫的場景自己交出整張圖，decorate 就不會用到；交不出來表示顯示卡不能用了，會重新準備一次 */
+  take?(): ImageBitmap | undefined;
   /** 字元之外另外畫的東西 */
   decorate?(pen: Pen, tile: Tile): void;
 }
@@ -54,14 +56,18 @@ export function fit(pen: Pen, width: number) {
   pen.textAlign = 'center';
   pen.textBaseline = 'middle';
 }
-const GLYPHS = [...' .\'`,:;-~_=+^"!|/\\()[]{}<>ilrcvxzsnuoaeLJCYTFUOZXVSAGQ0869$&%#@MWB'];
+export const GLYPHS = [...' .\'`,:;-~_=+^"!|/\\()[]{}<>ilrcvxzsnuoaeLJCYTFUOZXVSAGQ0869$&%#@MWB'];
 /** 一格裡量明暗的六個位置 */
 const PROBES = [[0.27, 0.2], [0.73, 0.16], [0.27, 0.5], [0.73, 0.5], [0.27, 0.84], [0.73, 0.8]];
 const { min, max, ceil, floor, round } = Math;
 const send = postMessage as unknown as (reply: Reply, transfer?: Transferable[]) => void;
 
-/** 量出每個字在六個位置各有多濃，回傳「挑最像的字」的函式 */
-export function makePicker() {
+/** 每個位置取五點，相對於格子左上角；不能超出格子，不然隔壁變了這格卻沒重畫，會留下殘影 */
+export const sampleSpots = ([w, h]: [number, number]): [number, number][][] =>
+  PROBES.map(([a, b]) => [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => [clamp(round(a * w + (i * 1.1 * w) / 6), 0, w - 1), clamp(round(b * h + (j * 1.4 * h) / 10), 0, h - 1)]));
+
+/** 量出每個字在六個位置各有多濃，最濃的是 1 */
+export function measureGlyphs() {
   const sheet = new OffscreenCanvas(60, 100);
   const pen = sheet.getContext('2d', { willReadFrequently: true })!;
   pen.font = `100px ${FONT}`;
@@ -83,7 +89,11 @@ export function makePicker() {
     });
   });
   const most = max(...shapes.flat());
-  const scaled = shapes.map((shape) => shape.map((v) => v / most));
+  return shapes.map((shape) => shape.map((v) => v / most));
+}
+
+/** 回傳「挑最像的字」的函式 */
+export function makePicker(scaled = measureGlyphs()) {
   /** 查過的直接記著，0 是還沒查過 */
   const known = new Uint8Array(12 ** 6);
   return (wanted: number[]) => {
@@ -108,9 +118,10 @@ export function serve(prepare: (order: Build) => Promise<Stage>) {
   const copy = new OffscreenCanvas(1, 1);
   let stage: Stage | undefined;
   let current = 0;
+  let latest: Build | undefined;
   const tile: Tile = { width: 0, height: 0, ratio: 1 };
   let cards: { panes: Pane[]; radius: number } = { panes: [], radius: 0 };
-  /** 每格取樣的位置，相對於格子左上角；不能超出格子，不然隔壁變了這格卻沒重畫，會留下殘影 */
+  /** 每格取樣的位置 */
   let samples: [number, number][][] = [];
   /** 哪些格子被卡片蓋住、哪些還沒補上字 */
   let covered = new Uint8Array(0);
@@ -197,6 +208,12 @@ export function serve(prepare: (order: Build) => Promise<Stage>) {
   }
 
   function deliver(step: boolean, cost: number) {
+    if (stage!.take) {
+      const image = stage!.take();
+      if (image) send({ id: current, image, size: [stage!.columns * stage!.tile[0], stage!.rows * stage!.tile[1]], step, cost }, [image]);
+      else build(latest!).catch((error) => send({ id: current, error: String(error) }));
+      return;
+    }
     if (!stage!.whole) copy.getContext('2d')!.drawImage(art, 0, 0);
     const image = (stage!.whole ? art : copy).transferToImageBitmap();
     send({ id: current, image, size: [stage!.columns * stage!.tile[0], stage!.rows * stage!.tile[1]], step, cost }, [image]);
@@ -216,26 +233,26 @@ export function serve(prepare: (order: Build) => Promise<Stage>) {
 
   async function build(order: Build) {
     current = order.id;
+    latest = order;
     stage = undefined;
     const next = await prepare(order);
     // 準備的時候可能又切換了
     if (order.id !== current) return;
-    const { columns, rows, cell: [w, h] } = next;
+    const { columns, rows } = next;
     tile.ratio = order.ratio;
     tile.width = round(next.tile[0] * order.ratio);
     tile.height = round(next.tile[1] * order.ratio);
-    art.width = columns * tile.width;
-    art.height = rows * tile.height;
+    [art.width, art.height] = next.take ? [1, 1] : [columns * tile.width, rows * tile.height];
     [copy.width, copy.height] = next.whole ? [1, 1] : [art.width, art.height];
     fit(pen, tile.width);
-    samples = PROBES.map(([a, b]) => [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => [clamp(round(a * w + (i * 1.1 * w) / 6), 0, w - 1), clamp(round(b * h + (j * 1.4 * h) / 10), 0, h - 1)]));
+    samples = sampleSpots(next.cell);
     covered = new Uint8Array(columns * rows);
     rough = new Uint8Array(covered.length);
     next.cover?.(covered);
     next.step(0);
     cover(next);
     drawAll(next, () => true);
-    next.decorate?.(pen, tile);
+    if (!next.take) next.decorate?.(pen, tile);
     stage = next;
     deliver(true, 0);
   }
@@ -248,15 +265,17 @@ export function serve(prepare: (order: Build) => Promise<Stage>) {
       const begin = performance.now();
       const dirty = stage.step(data.seconds);
       drawAll(stage, (at) => dirty[at]);
-      stage.decorate?.(pen, tile);
+      if (!stage.take) stage.decorate?.(pen, tile);
       deliver(true, performance.now() - begin);
     } else {
       cards = data;
       if (!stage) return;
       cover(stage);
+      // 顯示卡每次都整張畫，卡片底下的字本來就在
+      if (stage.take) return;
       if (!rough.some((old, at) => old && !covered[at])) return;
       drawAll(stage, (at) => rough[at] && !covered[at]);
-      stage.decorate?.(pen, tile);
+      if (!stage.take) stage.decorate?.(pen, tile);
       deliver(false, 0);
     }
   });

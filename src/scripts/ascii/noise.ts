@@ -25,6 +25,9 @@ for (let i = 255; i; i--) {
 }
 order.copyWithin(256, 0, 256);
 
+/** 雜訊用的兩張表，前 256 個是次序、後 256 個是數值；顯示卡照著算才會一樣 */
+export const noiseTable = () => Float32Array.from({ length: 512 }, (_, i) => (i < 256 ? order[i] : value[i - 256]));
+
 /** 每一格固定的亂數 */
 export const speckle = (column: number, row: number) => value[order[order[column & 255] + (row & 255)]];
 

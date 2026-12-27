@@ -17,19 +17,27 @@
     ink: async () => (await import('../scripts/ink')).startInk(find('ink'), still),
   };
   const made: Record<string, Promise<Backdrop>> = {};
+  const get = (name: string) => (made[name] ??= makers[name]());
   let active: Backdrop | undefined;
 
+  /** 新場景好了才換上去，在那之前舊的繼續動 */
   async function change() {
     const name = current();
-    active?.hide();
-    active = undefined;
     try {
-      const scene = await (made[name] ??= makers[name]());
-      // 下載的時候可能又切走了
-      if (name !== current()) { scene.hide(); return; }
-      active = scene;
+      const scene = await get(name);
+      // 準備的時候可能又切走了
+      if (name !== current()) return;
       scene.pause(root.dataset.motion === 'paused');
       await scene.show();
+      if (name !== current()) {
+        if (scene !== active) scene.hide();
+        return;
+      }
+      const old = active;
+      active = scene;
+      root.dataset.backdrop = name;
+      if (old && old !== scene) setTimeout(() => { if (active !== old) old.hide(); }, 520);
+      prepare();
     } catch (error) {
       // 下載失敗就回到池塘
       delete made[name];
@@ -37,6 +45,29 @@
       if (name === current()) root.dataset.scene = 'pond';
     }
   }
+
+  /** 沒事做的時候先備好下一個場景；開了省流量就等按下去才下載 */
+  let wait = 0;
+  function prepare() {
+    clearTimeout(wait);
+    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    wait = window.setTimeout(() => {
+      const names = Object.keys(makers);
+      const next = names[(names.indexOf(current()) + 1) % names.length];
+      const begin = async () => {
+        try {
+          const scene = await get(next);
+          if (next === current()) return;
+          scene.hide();
+          await scene.warm();
+        } catch { delete made[next]; }
+      };
+      if ('requestIdleCallback' in window) requestIdleCallback(begin, { timeout: 3000 });
+      else begin();
+    }, 1500);
+  }
+  new MutationObserver(prepare).observe(root, { attributeFilter: ['data-theme'] });
+  addEventListener('resize', prepare);
   change();
   new MutationObserver(change).observe(root, { attributeFilter: ['data-scene'] });
   new MutationObserver(() => active?.pause(root.dataset.motion === 'paused')).observe(root, { attributeFilter: ['data-motion'] });
@@ -46,8 +77,12 @@
   canvas { position: fixed; z-index: -1; top: 0; left: 0; pointer-events: none; }
   /* 湖底的剪紙；程式還沒跑時先是單色的水 */
   .lake { z-index: -2; width: 100%; height: 100%; background: var(--water); }
-  .ascii { width: 100%; height: 100lvh; opacity: 0; transition: opacity .5s ease; }
-  .ascii.ready { opacity: 1; }
-  :global(:not([data-scene='pond'])) > :global(body) :is(.lake, .water), :global(:not([data-scene='earths'])) > :global(body) .earths, :global(:not([data-scene='ink'])) > :global(body) .ink { display: none; }
-  @media (prefers-reduced-motion: reduce) { .ascii { transition: none; } }
+  .ascii { width: 100%; height: 100lvh; }
+  /* data-backdrop 是真正準備好的場景，會比 data-scene 晚一點。上面的疊著淡入，底下的等蓋滿了才藏起來 */
+  .ascii, :global([data-backdrop]:not([data-backdrop='pond'])) > :global(body) :is(.lake, .water) { visibility: hidden; transition: visibility 0s .5s, opacity 0s .5s; }
+  .ascii { opacity: 0; }
+  :global([data-backdrop='pond']) > :global(body) .ascii { transition: visibility 0s .5s, opacity .5s ease; }
+  :global([data-backdrop='earths']) > :global(body) .earths, :global([data-backdrop='ink']) > :global(body) .ink { visibility: visible; opacity: 1; transition: opacity .5s ease; }
+  :global(:not([data-backdrop]):not([data-scene='pond'])) > :global(body) :is(.lake, .water) { visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) { canvas { transition: none !important; } }
 </style>

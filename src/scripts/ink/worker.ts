@@ -6,10 +6,11 @@
  * 畫面分兩層：底下是暈開的淡墨（一格一點，放大後自然是糊的），上面是照濃淡挑的字。
  */
 import { clamp, cloudy, mix, noise, smooth, speckle, type Rgb } from '../ascii/noise';
-import { fit, makePicker, serve, type Stage } from '../ascii/print';
+import { fit, makePicker, measureGlyphs, serve, type Stage } from '../ascii/print';
 import { AT, between, bristles, HALF, lean, makeBrush, NODES, paintShark, tabulate, type Print } from './brush';
 import { makeWater, type Push } from './water';
 import { makeTooth } from './paper';
+import { makePress } from './press';
 import { makeMist, type Pull } from './mist';
 import { FLIGHT, RIPPLE, startSwim, type Orbit, type Swimmer } from './swim';
 
@@ -275,15 +276,17 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
 
   // ---- 兩層畫布 ----
   const [tw, th] = [round(tile[0] * ratio), round(tile[1] * ratio)];
-  const glyphs = new OffscreenCanvas(columns * tw, rows * th);
-  const pen = glyphs.getContext('2d')!;
+  let glyphs = new OffscreenCanvas(1, 1);
+  let pen = glyphs.getContext('2d')!;
   fit(pen, tw);
   pen.font = `bold ${pen.font}`;
-  const pick = makePicker();
+  const shapes = measureGlyphs();
+  const pick = makePicker(shapes);
   const washSheet = new OffscreenCanvas(columns, rows);
   const washPen = washSheet.getContext('2d')!;
   const washData = washPen.createImageData(columns, rows);
-  const colours = Array.from({ length: MIXES }, (_, i) => mix(paint.ink, paint.red, (i / (MIXES - 1)) ** 0.7)).map(([r, g, b]) => Array.from({ length: SHADES + 1 }, (_, i) => `rgb(${r} ${g} ${b} / ${i / SHADES})`));
+  const mixes = Array.from({ length: MIXES }, (_, i) => mix(paint.ink, paint.red, (i / (MIXES - 1)) ** 0.7));
+  const colours = mixes.map(([r, g, b]) => Array.from({ length: SHADES + 1 }, (_, i) => `rgb(${r} ${g} ${b} / ${i / SHADES})`));
   /** 每格現在該寫什麼、已經寫了什麼 */
   const wantedText = new Array<string>(count).fill('');
   const wantedShade = new Uint8Array(count);
@@ -423,8 +426,10 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
         for (let row = max(0, floor(y - r / tile[1])); row <= min(rows - 1, y + r / tile[1]); row++) for (let column = max(0, floor(x - r / tile[0])); column <= min(columns - 1, x + r / tile[0]); column++) shadow[row * columns + column] = tone;
       }
     }
-    blur(shadow, 3, 2);
-    blur(shadow, 2, 1);
+    if (!press) {
+      blur(shadow, 3, 2);
+      blur(shadow, 2, 1);
+    }
     for (const { swimmer, thread } of heroes) sweep(swimmer, 1, thread);
     for (const { print, spine, stain } of heroes) stamp(print, spine, 1, 0.03, stain);
     // 剛咬完還壓在字上的身體，墨化開一點，透得出底下的字
@@ -445,6 +450,10 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
       } else dab(ink, x, y, r, v);
     }
 
+    if (press) {
+      press.draw(ink, red, shadow);
+      return;
+    }
     dirty.fill(0);
     for (let row = 0, at = 0; row < rows; row++) for (let column = 0; column < columns; column++, at++) {
       // 大半是留白，沒有墨也沒有紅就不用量形狀
@@ -545,15 +554,24 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
       if (speckle(at, 1) < (rim ? 0.17 : 0.015)) continue;
       const solid = shape.reduce((sum, v) => sum + v, 0) / 6;
       // 蓋章的力道不勻：左上壓得實、印泥厚，右下輕，中間也有一塊一塊的深淺
-      const press = clamp(0.62 + 0.5 * (cloudy(column / 7 + 3, row / 4.5, 4.4, 3) - 0.5) * 3.2 + 0.22 * (0.5 - (column / sealAcross + row / sealDown) / 2), 0.12, 1);
+      const weight = clamp(0.62 + 0.5 * (cloudy(column / 7 + 3, row / 4.5, 4.4, 3) - 0.5) * 3.2 + 0.22 * (0.5 - (column / sealAcross + row / sealDown) / 2), 0.12, 1);
       // 底下一層印泥
-      print.fillStyle = `rgb(${paint.red.join(' ')} / ${(0.24 + 0.62 * press) * solid})`;
+      print.fillStyle = `rgb(${paint.red.join(' ')} / ${(0.24 + 0.62 * weight) * solid})`;
       print.fillRect(column * grainX, row * grainY, grainX, grainY);
-      const glyph = pick(shape.map((v) => min(1, v * (0.5 + 0.42 * press + 0.12 * speckle(at, 2)))));
+      const glyph = pick(shape.map((v) => min(1, v * (0.5 + 0.42 * weight + 0.12 * speckle(at, 2)))));
       // 字和印泥差一點深淺，才看得出是字拼的：白天更深，夜晚更亮
-      print.fillStyle = `rgb(${paint.red.map((v) => round(day ? v * (0.92 - 0.2 * press) : min(255, v * 1.16 + 14))).join(' ')} / ${0.7 + 0.3 * press})`;
+      print.fillStyle = `rgb(${paint.red.map((v) => round(day ? v * (0.92 - 0.2 * weight) : min(255, v * 1.16 + 14))).join(' ')} / ${0.7 + 0.3 * weight})`;
       print.fillText(glyph, (column + 0.5) * grainX, (row + 0.52) * grainY);
     }
+  }
+
+  const sealAt: [number, number] = [round((small ? 18 : 72) * ratio), round((height - (small ? 154 : 150)) * ratio)];
+  const press = await makePress({ ...paint, columns, rows, tile: [tw, th], wide, high, colours: mixes, shades: SHADES, shapes, font: pen.font, tooth, seal, sealAt });
+  if (!press) {
+    const { font } = pen;
+    glyphs = new OffscreenCanvas(columns * tw, rows * th);
+    pen = glyphs.getContext('2d')!;
+    [pen.font, pen.textAlign, pen.textBaseline] = [font, 'center', 'middle'];
   }
 
   return {
@@ -562,6 +580,7 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
     style: { dark: true, lift: 0, paper: () => 1, ink: [1, 0] },
     look: () => null,
     whole: true,
+    take: press && (() => press.take()),
     cover(cells) { hidden = cells; },
     step(seconds) {
       swim.step(seconds);
@@ -585,7 +604,7 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
       page.drawImage(washSheet, 0, 0, columns * tw, rows * th);
       page.drawImage(glyphs, 0, 0);
       page.drawImage(tooth, 0, 0);
-      page.drawImage(seal, round((small ? 18 : 72) * ratio), round((height - (small ? 154 : 150)) * ratio));
+      page.drawImage(seal, ...sealAt);
     },
   };
 });

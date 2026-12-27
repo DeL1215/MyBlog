@@ -31,6 +31,9 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
   let busy = false;
   let [frame, last, cost, builds] = [0, 0, 4, 0];
   let [width, height] = [0, 0];
+  /** 現在這張圖是照哪種深淺色畫的 */
+  let dressed: string | undefined;
+  let building: Promise<void> | undefined;
   let settle: { done(): void; failed(error: Error): void } | undefined;
 
   /** 尺寸或深淺色變了就重畫底圖 */
@@ -38,11 +41,15 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
     [width, height] = [canvas.clientWidth, canvas.clientHeight];
     settle?.done();
     if (!width || !height) return;
-    const day = root.dataset.theme !== 'dark';
+    dressed = root.dataset.theme;
+    const day = dressed !== 'dark';
     busy = true;
     measure();
     tell({ type: 'build', id: ++builds, width, height, day, ratio: min(devicePixelRatio, 2), source: new URL(source(day), location.href).href });
-    return new Promise<void>((done, failed) => { settle = { done, failed }; });
+    building = new Promise<void>((done, failed) => { settle = { done, failed }; });
+    const mine = building;
+    mine.catch(() => {}).then(() => { if (building === mine) building = undefined; });
+    return mine;
   }
 
   worker.addEventListener('message', ({ data }: MessageEvent<Reply>) => {
@@ -62,7 +69,6 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
       cost += (data.cost - cost) * 0.1;
     }
     fresh = true;
-    canvas.classList.add('ready');
     settle?.done();
     request();
   });
@@ -124,10 +130,15 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
     request();
   }
 
+  /** 手上這張圖還能不能用 */
+  const current = () => art && canvas.clientWidth === width && canvas.clientHeight === height;
+
   /** 睡著時變過就先丟掉，醒來再重畫 */
   function outdated() {
     art?.close();
     art = undefined;
+    dressed = undefined;
+    building = undefined;
   }
   let wait = 0;
   // 畫布用 lvh，手機網址列收合時尺寸不變，不必重畫
@@ -138,6 +149,8 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
   }).observe(canvas);
   new ResizeObserver(shift).observe(document.body);
   new MutationObserver(() => {
+    // 重新設成一樣的值也會通知，不要白做
+    if (root.dataset.theme === dressed) return;
     if (awake) build()?.catch(() => {});
     else outdated();
   }).observe(root, { attributeFilter: ['data-theme'] });
@@ -150,8 +163,14 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
   return {
     async show() {
       awake = true;
-      if (art && canvas.clientWidth === width && canvas.clientHeight === height) shift();
-      else await build();
+      if (!current()) await (building ?? build());
+      shift();
+    },
+    async warm() {
+      if (awake || current()) return;
+      await (building ?? build());
+      // 先貼一次，切過來時就不用等畫布準備
+      if (!awake && art) show(art);
     },
     hide() { awake = false; },
     pause(on) {

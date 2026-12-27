@@ -37,6 +37,8 @@ const water = makeWater((glyph, tone, colour) => encode(glyph, HUE[colour], tone
 /** 一個背景場景。同一時間只有一個醒著，其他的完全不算 */
 export interface Backdrop {
   show(): void | Promise<void>;
+  /** 還沒輪到它，先準備好，切過來才不用等 */
+  warm(): void | Promise<void>;
   hide(): void;
   pause(on: boolean): void;
 }
@@ -47,6 +49,8 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
   let awake = true;
   /** 睡著時視窗大小或深淺色變過，醒來要重做 */
   let stale = false;
+  /** 還沒畫過 */
+  let fresh = true;
   let paused = still;
   let school: Koi[] = [];
   let shoals: Shoal[] = [];
@@ -73,8 +77,9 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
   let tileWidth = 0;
   let tileHeight = 0;
   const root = document.documentElement;
-  const pickTheme = () => (root.dataset.theme === 'dark' ? 'dark' : 'light');
-  let palette = PALETTES[pickTheme()];
+  const pickTheme = (): 'dark' | 'light' => (root.dataset.theme === 'dark' ? 'dark' : 'light');
+  let dressed: 'dark' | 'light' = pickTheme();
+  let palette = PALETTES[dressed];
   /** 湖底縮成很小的一張，放大後是模糊的，給玻璃卡片用 */
   const haziness = document.createElement('canvas');
   let tiles: Uint32Array[] = [];
@@ -543,8 +548,11 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
   addEventListener('scroll', shift, { passive: true });
   // 切換深淺色：圖塊換色重做，整張重貼
   new MutationObserver(() => {
+    // 重新設成一樣的值也會通知，不要白做
+    if (pickTheme() === dressed) return;
+    dressed = pickTheme();
     if (!awake) { stale = true; return; }
-    palette = PALETTES[pickTheme()];
+    palette = PALETTES[dressed];
     paintBed();
     tiles = [];
     tints = [];
@@ -559,6 +567,17 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
     scatter(pellets, at);
   });
 
+  /** 睡著時視窗大小或深淺色變過，重做一次 */
+  function refresh() {
+    fresh = false;
+    if (!stale) return;
+    stale = false;
+    palette = PALETTES[dressed];
+    resize();
+    if (innerWidth !== stockedWidth) stock();
+    stockedWidth = innerWidth;
+  }
+
   resize();
   stock();
   // 水面從不同的時刻開始，每次打開都不一樣
@@ -570,14 +589,13 @@ export function startPond(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, sti
     show() {
       if (awake) return;
       awake = true;
-      if (stale) {
-        palette = PALETTES[pickTheme()];
-        resize();
-        if (innerWidth !== stockedWidth) stock();
-        stockedWidth = innerWidth;
-        stale = false;
-      }
+      refresh();
       shift();
+    },
+    warm() {
+      if (awake || !(stale || fresh)) return;
+      refresh();
+      draw();
     },
     hide() { awake = false; },
     pause(on) {

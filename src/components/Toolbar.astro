@@ -24,6 +24,10 @@
   function show(theme: string) {
     root.dataset.theme = theme;
     themeButton?.setAttribute('aria-pressed', String(theme === 'dark'));
+    tint();
+  }
+  /** 手機瀏覽器的外框跟著背景的顏色 */
+  function tint() {
     if (bar) bar.content = getComputedStyle(root).getPropertyValue('--ground').trim();
   }
   show(root.dataset.theme ?? 'light');
@@ -60,7 +64,7 @@
   });
   new MutationObserver(() => {
     rename();
-    show(root.dataset.theme ?? 'light');
+    tint();
     tell(watching());
   }).observe(root, { attributeFilter: ['data-scene'] });
 

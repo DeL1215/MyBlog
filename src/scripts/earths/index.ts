@@ -5,7 +5,7 @@
  * 省算力的做法：
  * - 地表先烘成圖檔（tools/bake-earths.mjs），切到這個場景才下載。
  * - 運算都在背景執行緒（worker.ts），這裡只負責把算好的圖貼上去。
- * - 每次只重畫有變的格子，每秒約二十次；電腦跟不上時再降一半。
+ * - 每次只重畫有變的格子，收起內容時每秒約二十次，看內容時約十二次；電腦跟不上時再降。
  * - 被卡片擋住的格子反正是模糊的，只塗平均的顏色，露出來時才補上字。
  * - 玻璃後面的模糊直接用縮小的畫面放大，不用瀏覽器昂貴的 backdrop-filter。
  */
@@ -113,7 +113,8 @@ export function startEarths(canvas: HTMLCanvasElement, still: boolean): Backdrop
     if (moved) measure();
     if (art && (fresh || shifted)) show(art);
     if (paused) return;
-    if (!busy && time - last >= (cost > 30 ? 85 : 45)) {
+    // 看內容時背景大半被卡片擋住，每秒 12 次就夠；收起內容才用全速
+    if (!busy && time - last >= (cost > 30 ? 85 : root.dataset.view === 'pond' ? 45 : 78)) {
       busy = true;
       tell({ type: 'step', seconds: min(0.1, (time - last) / 1000) });
       last = time;

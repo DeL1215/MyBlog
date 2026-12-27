@@ -8,7 +8,7 @@ import type { Earth, Scene } from './sky';
 type Vec = [number, number, number];
 type Spot = [number, number];
 interface Shot { who: 0 | 1; from: Spot; to: Spot; bend: [Spot, Spot]; hit: Spot; age: number; speed: number; big: boolean; cut: number; stopped: number; fade: number }
-interface Blast { earth: Earth | null; at: Spot; age: number; big: boolean; seed: number; ground?: Ground }
+interface Blast { earth: Earth | null; at: Spot; age: number; big: boolean; seed: number; ground?: Ground; settled?: boolean }
 /** 爆炸點附近的地表：每個像素離中心多遠、紋理多粗；落地時算一次就好 */
 interface Ground { reach: number; left: number; top: number; far: Float32Array; coarse: Float32Array; fine: Float32Array }
 interface Crack { pixels: [at: number, body: number, edge: number, order: number][]; length: number; open: number; hold: number; heal: number; rest: number; age: number; seed: number }
@@ -33,15 +33,23 @@ const ember = (t: number): Rgb =>
 /** 傷痕幾秒後完全復原 */
 const HEAL = 9;
 const MOST_SHIPS = 3;
+/** 裂縫和舊傷痕變化很慢，隔這麼多秒才重算一次 */
+const SLOW = 0.25;
 
 export function startBattle(scene: Scene) {
   const { width, height, day, small, radius: R, angle, axis, gap, middle, earths, cell: [cellWidth, cellHeight], columns, rows, globe, land, air } = scene;
   const base = scene.colours;
   const colours = base.slice();
+  /** 底圖加上裂縫和舊傷痕；其他會動的東西都疊在它上面 */
+  const still = base.slice();
+  /** dab 現在畫在哪一層 */
+  let layer = colours;
   const Z = small ? 0.62 : 1;
   let touched = new Uint8Array(columns * rows);
   let before = new Uint8Array(columns * rows);
+  let marked = new Uint8Array(columns * rows);
   let clock = 0;
+  let wait = SLOW;
 
   function dab(x: number, y: number, [r, g, b]: Rgb, alpha: number) {
     x |= 0;
@@ -57,10 +65,42 @@ export function startBattle(scene: Scene) {
       b = b * keep + air.light[through * 3 + 2];
     }
     const at = (y * width + x) * 3;
-    colours[at] += (r - colours[at]) * alpha;
-    colours[at + 1] += (g - colours[at + 1]) * alpha;
-    colours[at + 2] += (b - colours[at + 2]) * alpha;
+    layer[at] += (r - layer[at]) * alpha;
+    layer[at + 1] += (g - layer[at + 1]) * alpha;
+    layer[at + 2] += (b - layer[at + 2]) * alpha;
     touched[floor(y / cellHeight) * columns + floor(x / cellWidth)] = 1;
+  }
+  /** 把 cells 標記的格子從一層複製到另一層 */
+  function copyCells(cells: Uint8Array, from: Float32Array, to: Float32Array) {
+    for (let i = 0; i < cells.length; i++) {
+      if (!cells[i]) continue;
+      const x = (i % columns) * cellWidth;
+      const y = floor(i / columns) * cellHeight;
+      const end = min(width, x + cellWidth) * 3;
+      for (let line = y; line < min(height, y + cellHeight); line++) {
+        const row = line * width * 3;
+        for (let k = row + x * 3; k < row + end; k++) to[k] = from[k];
+      }
+    }
+  }
+  /** 重算裂縫和舊傷痕那一層，有動到的格子記進 dirty */
+  function settle(seconds: number, dirty: Uint8Array) {
+    copyCells(marked, base, still);
+    const quick = touched;
+    layer = still;
+    touched = new Uint8Array(marked.length);
+    tear(seconds);
+    for (const blast of blasts) {
+      if (!blast.earth || blast.age < 2.2) continue;
+      blast.settled = true;
+      scorch(blast, blast.earth);
+    }
+    for (let i = 0; i < marked.length; i++) marked[i] |= touched[i];
+    copyCells(marked, still, colours);
+    for (let i = 0; i < marked.length; i++) dirty[i] |= marked[i];
+    marked = touched;
+    touched = quick;
+    layer = colours;
   }
   function blob(cx: number, cy: number, size: number, colour: Rgb, alpha: number) {
     for (let y = floor(cy - size); y <= cy + size; y++) for (let x = floor(cx - size); x <= cx + size; x++) {
@@ -301,6 +341,7 @@ export function startBattle(scene: Scene) {
     for (const blast of blasts.slice(0, -34)) blast.age = max(blast.age, HEAL - 3);
     for (const blast of blasts) {
       const { earth, at, age, big, seed } = blast;
+      if (blast.settled) continue;
       if (!earth) {
         const size = (big ? 40 : 26) * Z * (1 - exp(-age * 5));
         if (size < 1) continue;
@@ -313,37 +354,41 @@ export function startBattle(scene: Scene) {
         }
         continue;
       }
-      // 打在地表：餘燼、火球、衝擊波，都貼著球面彎
-      const size = big ? 1.05 : 0.62;
-      const shock = (0.05 + 0.24 * (1 - exp(-age * 1.9))) * size;
-      const ball = 0.085 * size * (1 - exp(-age * 7));
-      const scar = 0.13 * size * (1 - exp(-age * 3));
-      const reach = (age < 2.2 ? shock + 0.03 : scar * 1.2) * R + 4;
-      const [X, Y] = [earth.x + at[0] * R, earth.y + at[1] * R];
-      const ground = (blast.ground ??= survey(earth, at, seed, size));
-      const side = ground.reach * 2 + 1;
-      for (let y = max(0, floor(Y - reach)); y < min(height, Y + reach); y++) for (let x = max(0, floor(X - reach)); x < min(width, X + reach); x++) {
-        const i = (y - ground.top) * side + x - ground.left;
-        const d = ground.far[i];
-        if (d > 8) continue;
-        const coarse = ground.coarse[i];
-        const fine = ground.fine[i];
-        const rough = d * (1.35 - 0.7 * coarse);
-        if (rough < scar) {
-          const heat = (1 - rough / scar) ** 0.8 * (0.45 + 1.1 * fine);
-          const hot = heat * exp(-age * 0.38);
-          dab(x, y, hot > 0.16 ? ember(hot * 1.1) : day ? [74, 58, 52] : [16, 10, 10], clamp(heat * 2.4) * min(1, (HEAL - age) / 3));
-        }
-        if (age < 1.6 && rough < ball) dab(x, y, ember(1.25 - (rough / ball) * 0.5 - age * 0.55), clamp((1 - rough / ball) * 3) * (1 - age / 1.6) ** 0.6);
-        if (age < 2.2) {
-          const g = (d - shock * (0.9 + 0.2 * coarse)) / 0.013;
-          if (abs(g) < 3) dab(x, y, day ? [255, 240, 214] : [255, 214, 170], exp(-g * g) * (0.25 + 0.75 * fine) * 0.75 * (1 - age / 2.2) ** 1.6);
-        }
-      }
-      // 火光在空氣裡散開，周圍也跟著亮
-      if (day && age < 1.8) blob(X, Y, (big ? 120 : 78) * Z, [255, 214, 170], 0.42 * (1 - age / 1.8) ** 1.5);
-      if (age < 0.32) blob(X, Y, (big ? 58 : 32) * Z * (1 - age), [255, 248, 228], 0.95 * (1 - age / 0.32));
+      scorch(blast, earth);
     }
+  }
+  /** 打在地表：餘燼、火球、衝擊波，都貼著球面彎 */
+  function scorch(blast: Blast, earth: Earth) {
+    const { at, age, big, seed } = blast;
+    const size = big ? 1.05 : 0.62;
+    const shock = (0.05 + 0.24 * (1 - exp(-age * 1.9))) * size;
+    const ball = 0.085 * size * (1 - exp(-age * 7));
+    const scar = 0.13 * size * (1 - exp(-age * 3));
+    const reach = (age < 2.2 ? shock + 0.03 : scar * 1.2) * R + 4;
+    const [X, Y] = [earth.x + at[0] * R, earth.y + at[1] * R];
+    const ground = (blast.ground ??= survey(earth, at, seed, size));
+    const side = ground.reach * 2 + 1;
+    for (let y = max(0, floor(Y - reach)); y < min(height, Y + reach); y++) for (let x = max(0, floor(X - reach)); x < min(width, X + reach); x++) {
+      const i = (y - ground.top) * side + x - ground.left;
+      const d = ground.far[i];
+      if (d > 8) continue;
+      const coarse = ground.coarse[i];
+      const fine = ground.fine[i];
+      const rough = d * (1.35 - 0.7 * coarse);
+      if (rough < scar) {
+        const heat = (1 - rough / scar) ** 0.8 * (0.45 + 1.1 * fine);
+        const hot = heat * exp(-age * 0.38);
+        dab(x, y, hot > 0.16 ? ember(hot * 1.1) : day ? [74, 58, 52] : [16, 10, 10], clamp(heat * 2.4) * min(1, (HEAL - age) / 3));
+      }
+      if (age < 1.6 && rough < ball) dab(x, y, ember(1.25 - (rough / ball) * 0.5 - age * 0.55), clamp((1 - rough / ball) * 3) * (1 - age / 1.6) ** 0.6);
+      if (age < 2.2) {
+        const g = (d - shock * (0.9 + 0.2 * coarse)) / 0.013;
+        if (abs(g) < 3) dab(x, y, day ? [255, 240, 214] : [255, 214, 170], exp(-g * g) * (0.25 + 0.75 * fine) * 0.75 * (1 - age / 2.2) ** 1.6);
+      }
+    }
+    // 火光在空氣裡散開，周圍也跟著亮
+    if (day && age < 1.8) blob(X, Y, (big ? 120 : 78) * Z, [255, 214, 170], 0.42 * (1 - age / 1.8) ** 1.5);
+    if (age < 0.32) blob(X, Y, (big ? 58 : 32) * Z * (1 - age), [255, 248, 228], 0.95 * (1 - age / 0.32));
   }
 
   // ---- 飛船：升空、繞自己的星球一段，飛過去，繞對方一圈後降落 ----
@@ -503,19 +548,14 @@ export function startBattle(scene: Scene) {
     colours,
     /** 往前走 dt 秒，回傳哪些格子要重畫 */
     step(dt: number) {
-      for (let i = 0; i < before.length; i++) {
-        if (!before[i]) continue;
-        const x = (i % columns) * cellWidth;
-        const y = floor(i / columns) * cellHeight;
-        for (let line = y; line < min(height, y + cellHeight); line++) {
-          const from = (line * width + x) * 3;
-          const to = (line * width + min(width, x + cellWidth)) * 3;
-          for (let k = from; k < to; k++) colours[k] = base[k];
-        }
-      }
+      const dirty = before;
+      copyCells(before, still, colours);
       clock += dt;
       order(dt);
-      tear(dt);
+      if ((wait += dt) >= SLOW) {
+        settle(wait, dirty);
+        wait = 0;
+      }
       glow();
       tumble(dt);
       crackle(dt);
@@ -523,7 +563,6 @@ export function startBattle(scene: Scene) {
       fly(dt);
       sail(dt);
       flee(dt);
-      const dirty = before;
       for (let i = 0; i < dirty.length; i++) dirty[i] |= touched[i];
       before = touched;
       touched = new Uint8Array(before.length);

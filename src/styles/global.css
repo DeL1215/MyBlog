@@ -52,7 +52,7 @@ a:hover { text-decoration-color: currentColor; }
 @media (prefers-reduced-transparency: reduce) { .glass { background: var(--surface); } }
 
 /* 內容放在正中間，兩邊留一樣寬的水面；底下留給飄著的工具列，最後幾行才不會被蓋住 */
-html { scroll-padding-bottom: 90px; }
+html { scroll-padding-bottom: 90px; touch-action: manipulation; }
 .page { width: var(--sheet); min-height: calc(100vh - 122px); margin: 24px auto 98px; padding: 26px 40px 40px; }
 main { min-width: 0; container-type: inline-size; }
 .person { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 30px; align-items: center; margin-bottom: 18px; }

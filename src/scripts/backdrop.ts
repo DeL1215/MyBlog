@@ -12,13 +12,13 @@
 import { HUE, PALETTES } from './palette';
 import { createKoi, plotKoi, plotShadow, swim, type Koi, type Point } from './koi';
 import { addShoals, dart, plotShoal, type Shoal } from './fry';
-import { float, plotPellet, scatter, type Pellet } from './feed';
+import { float, plotCrumbShadow, plotPellet, scatter, type Pellet } from './feed';
 import { addFireflies, hover, plotFirefly, type Firefly } from './firefly';
 import { drift, growLilies, plotLily, plotLilyShadow, type Lily } from './lily';
 import { paintLake } from './lake';
 import { makeWater, WAKE, type Ripple, type Spring } from './water';
 
-const GLYPHS = " .:-=+*o%#@~(_/|\\";
+const GLYPHS = " .:-=+*o%#@~(_/|\\•";
 const CODE = Object.fromEntries([...GLYPHS].map((glyph, code) => [glyph, code]));
 /** 每個顏色分幾階深淺，0 最深 */
 const TONES = 16;
@@ -224,6 +224,17 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     if (isKoi(cells[at])) cells[at] -= Math.min(cells[at] % TONES, 5);
   }
 
+  /** 畫一個小圓點：在水上是金色的；落在魚或葉子上就留著原本的底色，才不會破一個洞 */
+  function speck(x: number, y: number, tone: number) {
+    const column = Math.floor(x / cellWidth);
+    const row = Math.floor(y / cellHeight);
+    if (column < 0 || row < 0 || column >= columns || row >= rows) return;
+    const at = row * columns + column;
+    const hue = hueOf(cells[at]);
+    if (isKoi(cells[at]) || (hue >= HUE.leaf && hue <= HUE.withered)) cells[at] = (CODE['•'] * HUES + hue) * TONES + (cells[at] % TONES);
+    else cells[at] = encode('•', HUE.gleam, tone);
+  }
+
   /** 螢火蟲照亮魚或葉子的一格；那裡沒有東西就回傳 false */
   function warm(x: number, y: number, by: number) {
     const column = Math.floor(x / cellWidth);
@@ -273,6 +284,12 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
       if (around && apart > most) [most, best] = [apart, place];
     }
     return best;
+  }
+
+  /** 冒一圈漣漪。連點時太多圈疊在一起會整片閃動，所以同一處要隔一下，總數也有上限 */
+  function splash({ x, y }: Point, strength: number) {
+    if (ripples.length >= 6 || ripples.some((other) => other.age < 1.1 && Math.hypot(other.x - x, other.y - y) < 160)) return;
+    ripples.push({ x, y, age: 0, strength });
   }
 
   /** 冒出一個新水圈：挑沒被卡片蓋住、離其他水圈遠的地方 */
@@ -357,11 +374,11 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
     // 魚在水裡：葉子的影子落在魚背上，水面的波紋從上面流過
     for (const lily of lilies) plotLilyShadow(lily, cellWidth, cellHeight, shade);
     for (let at = 0; at < cells.length; at++) if (pool[at] && cells[at] !== pool[at]) cells[at] = submerge(cells[at], pool[at]);
-    // 飼料浮在水面：影子落在水裡，本身蓋在魚和葉子上面
-    for (const { x, y, wait } of pellets) if (wait <= 0) for (const dx of [8, 14]) put(x + dx, y + 12, ' ', HUE.shadow, 8);
+    for (const pellet of pellets) plotCrumbShadow(pellet, cellWidth, put);
     // 睡蓮在水面上，蓋住從下面游過的魚
     for (const [i, lily] of lilies.entries()) plotLily(lily, overlaps[i], cellWidth, cellHeight, put);
-    for (const pellet of pellets) plotPellet(pellet, cellWidth, put);
+    // 飼料蓋在魚和葉子上面
+    for (const pellet of pellets) plotPellet(pellet, cellWidth, put, speck);
     if (pickTheme() === 'dark') for (const fly of fireflies) plotFirefly(fly, innerWidth < 700 ? 0.8 : 1, cellWidth, cellHeight, put, warm);
 
     if (panes.length) haze.fill(0);
@@ -474,7 +491,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
         nextDrop = clock + 4 + Math.random() * 5;
       }
       swim(school, dt, innerWidth, innerHeight, pellets);
-      pellets = float(pellets, dt, school, ripples);
+      pellets = float(pellets, dt, school, splash);
       dart(shoals, dt, clock, school, ripples, spot);
       hover(fireflies, dt, clock, spot);
       drift(lilies, dt, clock, school, ripples, pass === 0);
@@ -515,8 +532,9 @@ export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement,
   new ResizeObserver(shift).observe(document.body);
   addEventListener('click', (event) => {
     if (paused || (event.target instanceof Element && event.target.closest('.glass, .solid, .controls'))) return;
-    ripples.push({ x: event.clientX, y: event.clientY, age: 0, strength: 1.7 });
-    scatter(pellets, { x: event.clientX, y: event.clientY });
+    const at = { x: event.clientX, y: event.clientY };
+    splash(at, 1.7);
+    scatter(pellets, at);
   });
 
   if (toggle && !still) {

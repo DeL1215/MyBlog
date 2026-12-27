@@ -3,7 +3,7 @@
 
 :root {
   color-scheme: light;
-  --ground: #a9c7c7;
+  --ground: #8bb7be;
   --text: #10181a;
   --muted: #334042;
   --fill: #dbe3e2;
@@ -12,14 +12,10 @@
   --person-text: #fff;
   --person-muted: #a3b1b1;
   --person-link: #8fbcff;
-  --glass: rgb(255 255 255 / 60%);
+  --glass: rgb(255 255 255 / 67%);
   --glass-edge: inset 0 0 0 1.5px rgb(255 255 255 / 75%), 0 0 0 1px rgb(20 62 68 / 12%), 0 12px 32px rgb(14 48 52 / 22%);
   --solid-edge: none;
-  --depth:
-    radial-gradient(60% 70% at 18% 8%, #c2d9d8 0%, transparent 100%),
-    radial-gradient(55% 60% at 72% 78%, #5b878e 0%, transparent 100%),
-    radial-gradient(45% 55% at 8% 96%, #6d969b 0%, transparent 100%),
-    linear-gradient(165deg, #a9c7c7, #779ea3);
+  --water: #629faa;
   /* 名次和級別 */
   --accent: #164a9c;
   /* 名字、標題、名次用明體，內容用黑體 */
@@ -41,10 +37,7 @@
   --glass: rgb(7 8 11 / 70%);
   --glass-edge: inset 0 0 0 1.5px rgb(226 234 255 / 20%), 0 0 0 1px rgb(0 0 0 / 40%), 0 14px 34px rgb(0 0 0 / 45%);
   --solid-edge: inset 0 0 0 1px rgb(226 234 255 / 12%), 0 14px 34px rgb(0 0 0 / 40%);
-  --depth:
-    radial-gradient(62% 74% at 16% 4%, #2c3d63 0%, transparent 100%),
-    radial-gradient(50% 60% at 78% 84%, #03050a 0%, transparent 100%),
-    linear-gradient(165deg, #151f39, #070a14);
+  --water: #15223a;
   --accent: #9ac0ff;
 }
 

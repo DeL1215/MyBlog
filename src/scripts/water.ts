@@ -1,5 +1,5 @@
 /**
- * 水面只用一種語言：線。
+ * 整個水面佈滿細密的橫向底紋，像織布一樣，隨著光慢慢流動；上面再浮著幾種線：
  * - 水流：粗的線像河道一樣蜿蜒，中間深、兩側淡，會慢慢改道。
  *   做法是把一排平行線左右推、上下推、再推一次；這種推法不會讓線相交或圍成圈。
  * - 水圈：幾處從中心一圈圈往外盪的粗線，慢慢出現、慢慢消失，再換地方。
@@ -30,7 +30,7 @@ const cos = (v: number) => TABLE[(v * TURN + SIZE / 4) & (SIZE - 1)];
 
 /** 回傳字元與深淺（0 最深）的編號 */
 export type Paint = (glyph: string, tone: number, colour: Colour) => number;
-type Colour = 'water' | 'indigo' | 'moss' | 'foam';
+type Colour = 'water' | 'indigo' | 'moss' | 'foam' | 'glint' | 'dusk';
 
 export function makeWater(paint: Paint) {
   // 每種筆畫由深到淺先算好
@@ -40,7 +40,19 @@ export function makeWater(paint: Paint) {
     return { wave, flat, low, dot, up, down, side };
   };
   type Brush = ReturnType<typeof brush>;
-  const [teal, indigo, moss, foam] = (['water', 'indigo', 'moss', 'foam'] as const).map(brush);
+  const [teal, indigo, moss, foam, glint, dusk] = (['water', 'indigo', 'moss', 'foam', 'glint', 'dusk'] as const).map(brush);
+
+  /** 底紋：每一列都是短短的橫線，亮暗沿著橫向拉長，像光碎在水面上 */
+  function weave(x: number, y: number, t: number) {
+    const drift = 1.7 * sin(y / 37 + t * 0.11) + 1.2 * sin(y / 13.7 - t * 0.07);
+    const light = sin(x / 74 + drift + t * 0.1) + 0.75 * sin(x / 31 - y / 17 + drift * 0.6 - t * 0.13) + 0.6 * sin(y / 8.3 + x / 260 + t * 0.05);
+    if (light > 1.75) return glint.wave[15];
+    if (light > 1.15) return glint.flat[12];
+    if (light > 0.45) return glint.flat[6];
+    if (light > -0.4) return glint.flat[2];
+    if (light > -1.2) return dusk.flat[5];
+    return dusk.flat[11];
+  }
 
   /** 這個位置的線用什麼顏色；交界處一格一格混過去，像水彩暈開 */
   function pick(x: number, y: number, t: number, shift: number) {
@@ -76,7 +88,7 @@ export function makeWater(paint: Paint) {
   /**
    * 算出一格水面。x、y 是像素，t 是秒；away 是離最近葉子的距離，(nx, ny) 是從葉子往外的方向。
    */
-  return function water(x: number, y: number, t: number, away: number, nx: number, ny: number, ripples: Ripple[], springs: Spring[]) {
+  function lines(x: number, y: number, t: number, away: number, nx: number, ny: number, ripples: Ripple[], springs: Spring[]) {
     let clear = 0;
 
     if (away < WAKE) {
@@ -152,11 +164,13 @@ export function makeWater(paint: Paint) {
 
     // 每條線自己有粗細變化，兩端收尖，像毛筆
     const swell = sin(x2 / 260 + line * 2.4 + t * 0.07) + 0.45 * sin(x2 / 118 - line * 1.7 - t * 0.05);
-    const ink = swell + 1.05 - clear * 2.6;
+    const ink = swell + 0.55 - clear * 2.6;
     if (ink <= 0) return 0;
     // 線擠在一起的地方變細，彼此才留得出空隙
     const half = Math.min(7 + ink * 10, (SPACING * 0.36) / steep);
     if (offset > half) return 0;
     return stroke(offset / half, lit, gx, gy, pick(x, y, t, line * 0.5), ink < 0.5 ? 3 : 0);
-  };
+  }
+
+  return (...at: Parameters<typeof lines>) => lines(...at) || weave(at[0], at[1], at[2]);
 }

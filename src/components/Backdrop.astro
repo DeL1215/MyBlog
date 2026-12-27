@@ -1,14 +1,15 @@
-<div class="depth" aria-hidden="true"></div>
+<canvas class="lake" aria-hidden="true"></canvas>
 <canvas class="backdrop" aria-hidden="true"></canvas>
 
 <script>
   import { startBackdrop } from '../scripts/backdrop';
   const canvas = document.querySelector<HTMLCanvasElement>('canvas.backdrop');
-  if (canvas) startBackdrop(canvas, document.querySelector<HTMLButtonElement>('button.motion'));
+  const bed = document.querySelector<HTMLCanvasElement>('canvas.lake');
+  if (canvas && bed) startBackdrop(canvas, bed, document.querySelector<HTMLButtonElement>('button.motion'));
 </script>
 
 <style>
-  /* 池底：淺處透光，深處沉下去；顏色在 global.css */
-  .depth { position: fixed; z-index: -2; inset: 0; background: var(--depth); pointer-events: none; }
+  /* 湖底的剪紙；程式還沒跑時先是單色的水 */
+  .lake { position: fixed; z-index: -2; top: 0; left: 0; width: 100%; height: 100%; background: var(--water); pointer-events: none; }
   .backdrop { position: fixed; z-index: -1; top: 0; left: 0; pointer-events: none; }
 </style>

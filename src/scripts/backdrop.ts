@@ -13,6 +13,7 @@ import { HUE, PALETTES } from './palette';
 import { createKoi, plotKoi, plotShadow, swim, type Koi, type Point } from './koi';
 import { addShoals, dart, plotShoal, type Shoal } from './fry';
 import { drift, growLilies, plotLily, plotLilyShadow, type Lily } from './lily';
+import { paintLake } from './lake';
 import { makeWater, WAKE, type Ripple, type Spring } from './water';
 
 const GLYPHS = " .:-=+*o%#@~(_/|\\";
@@ -31,7 +32,7 @@ const SOLID = 2;
 const encode = (glyph: string, hue: number, tone: number) => (CODE[glyph] * HUES + hue) * TONES + tone;
 const water = makeWater((glyph, tone, colour) => encode(glyph, HUE[colour], tone));
 
-export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElement | null) {
+export function startBackdrop(canvas: HTMLCanvasElement, bed: HTMLCanvasElement, toggle?: HTMLButtonElement | null) {
   const context = canvas.getContext('2d');
   if (!context) return;
 
@@ -61,8 +62,10 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
   let tileWidth = 0;
   let tileHeight = 0;
   const root = document.documentElement;
-  const pickPalette = () => (root.dataset.theme === 'dark' ? PALETTES.dark : PALETTES.light);
-  let palette = pickPalette();
+  const pickTheme = () => (root.dataset.theme === 'dark' ? 'dark' : 'light');
+  let palette = PALETTES[pickTheme()];
+  /** 湖底縮成很小的一張，放大後是模糊的，給玻璃卡片用 */
+  const haziness = document.createElement('canvas');
   let tiles: Uint32Array[] = [];
   let shapes: Uint8Array[] = [];
   let image = new ImageData(1, 1);
@@ -122,9 +125,22 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
     moved = true;
     cells = new Uint16Array(columns * rows);
     shown = new Uint16Array(columns * rows);
+    paintBed();
     makeTiles();
     lilies = growLilies(innerWidth, innerHeight);
     overlaps = lilies.map((lily, i) => lilies.slice(i + 1).filter(({ home, radius }) => Math.hypot(home.x - lily.home.x, home.y - lily.home.y) < radius + lily.radius + 20));
+  }
+
+  function paintBed() {
+    const lake = paintLake(pickTheme(), innerWidth, innerHeight, ratio);
+    bed.width = lake.width;
+    bed.height = lake.height;
+    bed.getContext('2d')!.putImageData(lake, 0, 0);
+    haziness.width = Math.ceil(innerWidth / 36);
+    haziness.height = Math.ceil(innerHeight / 36);
+    const pen = haziness.getContext('2d')!;
+    pen.imageSmoothingQuality = 'high';
+    pen.drawImage(bed, 0, 0, haziness.width, haziness.height);
   }
 
   function makeTiles() {
@@ -150,13 +166,13 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
   /** 第一次用到某個組合時才做圖塊：同色的淡底，加上較深的字元 */
   function makeTile(cell: number) {
     const tone = (cell % TONES) / (TONES - 1);
-    const { dark, light, fill } = palette[Math.floor(cell / TONES) % HUES];
+    const { dark, light, fill, veil } = palette[Math.floor(cell / TONES) % HUES];
     const shape = shapes[Math.floor(cell / TONES / HUES)];
     const mix = (t: number) => dark.map((value, i) => Math.max(0, value + (light[i] - value) * t));
     const under = mix(tone);
     const ink = mix(fill > 0.5 ? tone * 0.5 - 0.42 : tone);
     const tile = Uint32Array.from(shape, (cover) => {
-      const over = cover / 255;
+      const over = (cover / 255) * (veil ? veil * (0.2 + 0.8 * tone) : 1);
       const alpha = over + fill * (1 - over);
       if (!alpha) return 0;
       const [red, green, blue] = under.map((value, i) => Math.round((ink[i] * over + value * fill * (1 - over)) / alpha));
@@ -208,7 +224,8 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
   /** 水面的一筆畫在水裡的東西上：字元用波紋的，底色留著；受光的那側亮、線中間暗 */
   function submerge(cell: number, wave: number) {
     const glyph = Math.floor(wave / TONES / HUES);
-    if (glyph === CODE['.']) return cell;
+    // 水面的底紋很淡，不必畫在魚身上
+    if (glyph === CODE['.'] || hueOf(wave) >= HUE.glint) return cell;
     const hue = hueOf(cell);
     const tone = cell % TONES;
     const lit = hueOf(wave) === HUE.foam;
@@ -354,12 +371,12 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
 
   /** 把一格的顏色疊進模糊用的小圖，兩格併成一點；顏色調飽和一點，透過玻璃才不會灰掉 */
   function stain(to: number, cell: number) {
-    const { dark, light, fill } = palette[Math.floor(cell / TONES) % HUES];
+    const { dark, light, fill, veil } = palette[Math.floor(cell / TONES) % HUES];
     const tint = (tints[cell] ??= (() => {
       const tone = (cell % TONES) / (TONES - 1);
       const colour = dark.map((value, i) => value + (light[i] - value) * tone);
       const grey = (colour[0] + colour[1] + colour[2]) / 3;
-      const alpha = Math.min(1, fill + (1 - fill) * ink[Math.floor(cell / TONES / HUES)] * 2.6) / 2;
+      const alpha = Math.min(1, fill + (1 - fill) * ink[Math.floor(cell / TONES / HUES)] * (veil ? veil * tone : 2.6)) / 2;
       return [...colour.map((value) => Math.max(0, Math.min(255, grey + (value - grey) * 1.45)) * alpha), alpha];
     })());
     for (let i = 0; i < 4; i++) haze[to + i] += tint[i];
@@ -401,7 +418,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
       pen.beginPath();
       pen.roundRect(x, y, width, height, radius);
       pen.clip();
-      pen.clearRect(x, y, width, height);
+      pen.drawImage(haziness, 0, 0, innerWidth * ratio, innerHeight * ratio);
       pen.drawImage(frost, 0, 0, frost.width * 2 * tileWidth, canvas.height);
       pen.restore();
     }
@@ -467,7 +484,8 @@ export function startBackdrop(canvas: HTMLCanvasElement, toggle?: HTMLButtonElem
   addEventListener('scroll', shift, { passive: true });
   // 切換深淺色：圖塊換色重做，整張重貼
   new MutationObserver(() => {
-    palette = pickPalette();
+    palette = PALETTES[pickTheme()];
+    paintBed();
     tiles = [];
     tints = [];
     shown.fill(0xffff);

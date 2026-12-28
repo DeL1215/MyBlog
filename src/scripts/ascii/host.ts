@@ -5,6 +5,7 @@
  * - 重的運算都在背景執行緒，頁面的捲動和按鈕不會被拖慢。
  * - 每次只重畫有變的格子。收起內容時每秒約二十次，看內容時約十二次；電腦跟不上時再降。
  * - 被卡片擋住的格子反正是模糊的，只塗平均的顏色，露出來時才補上字。
+ * - 還沒到下一張的時間就睡著，不跟著螢幕每秒空轉上百次。
  * - 玻璃後面的模糊直接用縮小的畫面放大，不用瀏覽器昂貴的 backdrop-filter。
  */
 import type { Backdrop } from '../backdrop';
@@ -29,7 +30,7 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
   let [moved, fresh] = [true, false];
   /** 背景執行緒還在算，先不要再叫它 */
   let busy = false;
-  let [frame, last, cost, builds] = [0, 0, 4, 0];
+  let [frame, last, cost, builds, nap] = [0, 0, 4, 0, 0];
   let [width, height] = [0, 0];
   /** 現在這張圖是照哪種深淺色畫的 */
   let dressed: string | undefined;
@@ -117,18 +118,21 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
 
   function tick(time: number) {
     frame = 0;
+    clearTimeout(nap);
     if (!awake) return;
     const shifted = moved;
     if (moved) measure();
     if (art && (fresh || shifted)) show(art);
     if (paused) return;
     // 看內容時背景大半被卡片擋住，每秒 12 次就夠；收起內容才用全速
-    if (!busy && time - last >= (cost > 30 ? 85 : root.dataset.view === 'pond' ? 45 : 78)) {
+    const gap = cost > 30 ? 85 : root.dataset.view === 'pond' ? 45 : 78;
+    if (!busy && time - last >= gap - 1) {
       busy = true;
       tell({ type: 'step', seconds: min(0.1, (time - last) / 1000) });
       last = time;
     }
-    request();
+    // 背景執行緒算好會來叫；時間還沒到就先睡著，計時器會晚一點，所以提早一點醒
+    if (!busy) nap = window.setTimeout(request, max(0, last + gap - performance.now() - 16));
   }
   function request() {
     if (awake) frame ||= requestAnimationFrame(tick);

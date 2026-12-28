@@ -8,7 +8,11 @@ export interface Point { x: number; y: number; /** 到這裡為止總共游了�
 export interface Prey { x: number; y: number; /** 從哪裡丟過來 */ fromX: number; fromY: number; dx: number; dy: number; angle: number; age: number; size: number }
 /** 濺開的墨點、魚的碎屑、落水的水紋 */
 export interface Speck { x: number; y: number; dx: number; dy: number; size: number; age: number; life: number; red: boolean }
-export interface Ripple { x: number; y: number; age: number }
+export interface Ripple { x: number; y: number; age: number; /** 往哪個方向落下來的 */ lean: number; seed: number }
+/** 濺起來的水珠：age 是負的代表還在空中，落回水面點出一個小圈 */
+export interface Drop { x: number; y: number; fromX: number; fromY: number; age: number; air: number; size: number }
+/** 小圈多久散掉 */
+export const DRIP = 1.3;
 /** 一隻鯊魚繞的圈：way 是 1 順時針、-1 逆時針 */
 export interface Orbit { cx: number; cy: number; rx: number; ry: number; way: number; start: number; length: number; lap: number; /** 額外的小鯊魚，會消失 */ extra: boolean; hunts: boolean }
 
@@ -16,7 +20,7 @@ const STEP = 5;
 /** 一隻小魚要幾口才吃完：一頭先咬，另一頭搶走剩下的 */
 const BITES = 2;
 /** 丟出去到落水要幾秒；這段時間小魚的 age 是負的 */
-export const FLIGHT = 0.62;
+export const FLIGHT = 0.8;
 /** 水紋從落水到散完要幾秒 */
 export const RIPPLE = 4.6;
 /** 走過的路留多長，以身長計 */
@@ -36,6 +40,7 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
   let scent: { x: number; y: number; age: number; left: Swimmer[] } | undefined;
   const specks: Speck[] = [];
   const ripples: Ripple[] = [];
+  const drops: Drop[] = [];
   const size = orbits[0].length / 540;
 
   const swimmers = orbits.map((orbit): Swimmer => {
@@ -85,13 +90,21 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     // 別隻接下來會在哪
     const blocks = Array.from({ length: STEPS * 2 }, (_, n) => {
       const t = (n * ahead * 0.5) / pace;
-      return others.flatMap((one) => BODY.map(([s, r]) => ({ ...along(one, s * one.orbit.length - one.speed * t), r: r * one.orbit.length })));
+      const near: { x: number; y: number; r: number }[] = [];
+      for (const one of others) for (const [s, r] of BODY) {
+        const spot = along(one, s * one.orbit.length - one.speed * t);
+        // 怎麼游都碰不到的先丟掉，後面不用一個一個比
+        const block = { x: spot.x, y: spot.y, r: r * one.orbit.length };
+        if (hypot(block.x - x, block.y - y) < length * 1.35 + block.r + length * 0.45) near.push(block);
+      }
+      return near;
     });
     let best = Infinity;
     for (const ease of hunts ? [1, 0.4] : [1, 2.6, 0.4]) for (const k of [-1, -0.7, -0.4, -0.15, 0, 0.15, 0.4, 0.7, 1, wish]) {
       let cost = abs(k - wish) + abs(1 - ease) * 0.7;
       let [px, py, h] = [x, y, heading];
-      for (let n = 1; n <= STEPS; n++) {
+      // 已經比目前最好的差，後面只會更差，不用算完
+      for (let n = 1; n <= STEPS && cost < best; n++) {
         h += ((k * ahead) / tightest) * (n > 7 ? 0 : 1);
         px += cos(h) * ahead;
         py += sin(h) * ahead;
@@ -231,13 +244,18 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
       const flying = fish.age < 0;
       fish.age += seconds;
       if (fish.age < 0) continue;
-      if (flying) splash(fish.x, fish.y);
+      if (flying) {
+        splash(fish);
+        // 一入水先竄一下
+        fish.dx = cos(fish.angle) * 130 * size;
+        fish.dy = sin(fish.angle) * 130 * size;
+      }
       const scared = fish.size < 1 ? 0 : swimmers.some((shark) => shark.orbit.hunts && hypot(fish.x - shark.x, fish.y - shark.y) < shark.orbit.length * 0.6) ? 34 : 9;
       fish.angle += (noise(fish.age * 1.4, fish.size * 9, 5) - 0.5) * seconds * 5;
       fish.x = clamp(fish.x + (cos(fish.angle) * scared * size + fish.dx) * seconds, 0, width);
       fish.y = clamp(fish.y + (sin(fish.angle) * scared * size + fish.dy) * seconds, 0, height);
     }
-    for (const list of [specks, ripples]) for (const thing of list) thing.age += seconds;
+    for (const list of [specks, ripples, drops]) for (const thing of list) thing.age += seconds;
     for (const dot of specks) {
       dot.x += dot.dx * seconds;
       dot.y += dot.dy * seconds;
@@ -248,6 +266,7 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     }
     const drop = <T>(list: T[], gone: (thing: T) => boolean) => { for (let i = list.length; i--;) if (gone(list[i])) list.splice(i, 1); };
     drop(specks, ({ age, life }) => age > life);
+    drop(drops, ({ age }) => age > DRIP);
     drop(ripples, ({ age }) => age > RIPPLE);
   }
 
@@ -257,7 +276,7 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
   for (let i = 0; i < 2400 && abs(swimmers[0].angle - 0.45) > 0.05; i++) tick(0.025);
 
   return {
-    swimmers, prey, kills, specks, ripples, step,
+    swimmers, prey, kills, specks, ripples, drops, step,
     clock: () => time,
     /** 這裡有一團血，主角等一下會回來 */
     smell(x: number, y: number) {
@@ -266,15 +285,19 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     toss(x: number, y: number) {
       if (prey.length > 23) return;
       // 從畫面下方、看的人手邊拋出去
-      prey.push({ x, y, fromX: x + (random() - 0.5) * 220 * size, fromY: y + 330 * size, dx: 0, dy: 0, angle: random() * 2 * PI, age: -FLIGHT, size: 1 });
+      prey.push({ x, y, fromX: x + (random() - 0.5) * 300 * size, fromY: y + 340 * max(0.7, size), dx: 0, dy: 0, angle: random() * 2 * PI, age: -FLIGHT, size: 1 });
     },
   };
 
-  function splash(x: number, y: number) {
-    ripples.push({ x, y, age: 0 });
-    for (let i = 0; i < 12; i++) {
-      const [a, speed] = [(i / 12) * 2 * PI + random() * 0.5, (60 + random() * 150) * max(0.6, size)];
-      specks.push({ x, y, dx: cos(a) * speed, dy: sin(a) * speed, size: 1.1 + random() * 1.9, age: 0, life: 0.6 + random() * 0.8, red: false });
+  /** 水花順著丟過來的方向往前倒：前面濺得遠，後面濺得近 */
+  function splash({ x, y, fromX, fromY }: Prey) {
+    const lean = atan2(y - fromY, x - fromX);
+    ripples.push({ x, y, age: 0, lean, seed: Math.floor(random() * 200) });
+    for (let i = 0; i < 7; i++) {
+      const a = lean + ((i + 0.2 + random() * 0.6) / 7 - 0.5) * 2 * PI;
+      const far = (62 + 52 * random() + 44 * cos(a - lean)) * max(0.65, size);
+      const air = 0.28 + 0.3 * random();
+      drops.push({ x: x + cos(a) * far, y: y + sin(a) * far, fromX: x, fromY: y, age: -air, air, size: (1.5 + 2.2 * random() ** 2) * max(0.7, size) });
     }
   }
 }

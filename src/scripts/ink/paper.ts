@@ -2,7 +2,7 @@
  * 一般的生宣：米白、細細的紙紋、淡淡的簾紋，偶爾一根短纖維。
  * 整張蓋在墨的上面，墨蓋過的地方，凹下去沒吃到墨的小坑會透出紙色。
  */
-import { clamp, cloudy, smooth, speckle, type Rgb } from '../ascii/noise';
+import { clamp, cloudy, noise, smooth, speckle, type Rgb } from '../ascii/noise';
 
 const { abs, ceil, cos, PI, round, sin } = Math;
 
@@ -68,12 +68,27 @@ export function makeTooth(width: number, height: number, ratio: number, [r, g, b
   out.fillRect(0, 0, width, height);
   // 簾紋：抄紙的竹簾留下的細橫線，有深有淺；隔一段一條直的編線
   const gap = 4 * ratio;
-  for (let k = 0; k * gap < height; k++) {
-    const deep = (0.45 + 0.55 * speckle(k, 41)) * (day ? 0.125 : 0.07);
-    out.fillStyle = day ? `rgba(128, 112, 80, ${deep})` : `rgba(210, 214, 222, ${deep})`;
+  // 深色底上整條橫線會像螢幕的掃描線，所以斷成一段一段，大半淡到看不見。深淺先算成一小張圖再拉開，比一條開一個漸層省
+  const lines = ceil(height / gap);
+  const broken = new OffscreenCanvas(64, lines);
+  if (!day) {
+    const map = broken.getContext('2d', { willReadFrequently: true })!;
+    const row = map.createImageData(64, lines);
+    for (let k = 0; k < lines; k++) for (let i = 0; i < 64; i++) {
+      const deep = (0.45 + 0.55 * speckle(k, 41)) * 0.062 * smooth(0.42, 0.78, noise((i / 63) * 12.6 + speckle(k, 43), k / 7, 2.7));
+      row.data.set([210, 214, 222, 255 * deep], (k * 64 + i) * 4);
+    }
+    map.putImageData(row, 0, 0);
+  }
+  for (let k = 0; k < lines; k++) {
+    if (!day) {
+      out.drawImage(broken, 0, k, 64, 1, 0, round(k * gap), width, ratio);
+      continue;
+    }
+    out.fillStyle = `rgba(128, 112, 80, ${(0.45 + 0.55 * speckle(k, 41)) * 0.125})`;
     out.fillRect(0, round(k * gap), width, ratio);
   }
-  out.fillStyle = day ? 'rgba(128, 112, 80, 0.05)' : 'rgba(210, 214, 222, 0.028)';
+  out.fillStyle = day ? 'rgba(128, 112, 80, 0.05)' : 'rgba(210, 214, 222, 0.014)';
   for (let x = 38 * ratio; x < width; x += 76 * ratio) out.fillRect(round(x), 0, ratio, height);
   // 零星的短纖維
   out.lineCap = 'round';

@@ -84,12 +84,19 @@ export function openGpu(width: number, height: number, largest: number) {
     gl,
     texture,
     /** 把畫布變成圖，顏色先乘好透明度 */
-    picture(from: OffscreenCanvas | ImageBitmap) {
+    picture(from: OffscreenCanvas | ImageBitmap | ImageData) {
       const one = texture(from.width, from.height);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       return one;
+    },
+    /** 同樣大小的圖換上新的內容 */
+    repaint({ unit: slot }: Texture, from: OffscreenCanvas) {
+      gl.activeTexture(gl.TEXTURE0 + slot);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, from);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     },
     upload({ unit: slot, w, h }: Texture, format: number, data: Float32Array | Uint8Array) {
       gl.activeTexture(gl.TEXTURE0 + slot);

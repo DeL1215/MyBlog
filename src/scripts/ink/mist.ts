@@ -1,39 +1,53 @@
 /**
- * 朱紅：小魚死掉後，字馬上從死掉的地方往外暈開，不到一秒就完整；剛滲出來是墨色，很快轉紅，
- * 跟著水輕輕晃。停一下，再由筆畫自己暈開、變薄、散成霧。
- * 字和霧是同一灘墨：停完的那一刻，字原封不動交給會流動的霧，所以只會越來越淡，不會忽明忽暗。
+ * 朱紅：小魚死掉後，字馬上從死掉的地方往外寫開，不到一秒就完整；剛滲出來是墨色，很快轉紅。
+ * 停一下，再一個字元一個字元鬆開、飄走；鬆開的那一處把紅交給會流動的霧，所以只會越來越散，不會忽明忽暗。
  * 血霧是一格一格會流動的濃度。鯊魚游過會把它拖走、推開。
  */
-import { clamp, noise, smooth } from '../ascii/noise';
+import { clamp, noise, smooth, type Rgb } from '../ascii/noise';
+import { engrave, wear } from './engrave';
+import { STROKES } from './strokes';
 
-const { ceil, exp, floor, hypot, max, min, random, sin } = Math;
+const { ceil, exp, floor, hypot, max, min, random, round, sin } = Math;
 
 /** 帶著水走的東西：位置、速度（每秒像素）和影響多遠 */
 export interface Pull { x: number; y: number; vx: number; vy: number; reach: number }
+/** 貼在畫面上的一張小圖 */
+export interface Sticker { sheet: OffscreenCanvas; left: number; top: number }
 interface Word {
-  mask: Float32Array; left: number; top: number; wide: number; high: number; x: number; y: number;
-  age: number;
-  /** 每一處要多久才開始滲 */
-  delay: Float32Array;
-  /** 現在看起來的樣子，已經跟著水晃過 */
-  shown: Float32Array;
+  x: number; y: number; age: number;
   /** 整個字都浮出來以後過了幾秒 */
   ripe: number;
   /** 已經開始散了 */
   loose: boolean;
+  /** 寫好的字：印泥、字元，和這一刻看起來的樣子 */
+  paste: OffscreenCanvas; letters: OffscreenCanvas; whole: OffscreenCanvas; view: OffscreenCanvas;
+  /** 每個小字元：多久開始浮、多久開始散、往哪裡飄 */
+  delay: Float32Array; melt: Float32Array; driftX: Float32Array; driftY: Float32Array;
+  /** 有筆畫的是哪些小字元 */
+  cells: number[];
+  /** 字和它周圍一圈：底下的墨要退多少 */
+  under: [at: number, much: number][];
+  /** 散開時要交給霧的紅：哪一格、多少、什麼時候 */
+  spill: { at: number; amount: number; when: number }[];
 }
 
-/** 小魚死掉時隨機浮出的字；筆畫太多的用字元拼不清楚 */
-const WORDS = [...'死亡空血'];
-const BRUSH = "DFKai-SB, BiauKai, 'Kaiti TC', STKaiti, KaiTi, 'Noto Serif TC', 'Noto Serif CJK TC', serif";
+/** 小魚死掉時隨機浮出的字；用小字元寫，筆畫多一點也看得懂 */
+const WORDS = ['死', '亡', '歿', '滅', '吞'] as const;
 /** 字完整浮出來後停幾秒，散開的水流持續多久 */
 const [HOLD, BLOOM] = [2.8, 7];
-const SOAK = 0.45;
+const SOAK = 0.32;
+/** 一個字元從鬆開到看不見要幾秒 */
+const MELT = 1.1;
+/** 字的四周多留一點，飄開才不會被切掉 */
+const PAD = 0.2;
 /** 霧的濃度換成畫面上的濃淡 */
 const THICK = 1.15;
 
+/** 字怎麼寫：深淺色、一個小字元多大、怎麼挑字 */
+export interface Script { red: Rgb; ink: Rgb; day: boolean; ratio: number; grain: [number, number]; pick: (parts: number[]) => string }
+
 /** wide、high 是霧的格數，stepX、stepY 是一格的 CSS 像素 */
-export function makeMist(wide: number, high: number, stepX: number, stepY: number, size: number) {
+export function makeMist(wide: number, high: number, stepX: number, stepY: number, size: number, script: Script) {
   let mist = new Float32Array(wide * high);
   let next = new Float32Array(wide * high);
   /** 水流每 4×4 格記一次 */
@@ -46,44 +60,83 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
     driftY[at] = (-(eddy(x + 4, y) - eddy(x - 4, y)) / 8) * 11 * size;
   }
   /** 一個字多大 */
-  const edge = max(92, 112 * size);
+  const edge = max(60, 112 * size);
   const words: Word[] = [];
-  let bag: string[] = [];
+  let bag: (typeof WORDS)[number][] = [];
   let box: [number, number, number, number] | undefined;
 
-  /** 用毛筆字的字型畫一個字，邊緣和筆畫裡留一點飛白 */
-  function brush(x: number, y: number, fromX: number, fromY: number) {
+  const [gx, gy] = script.grain;
+  /** 一張字的邊長，實際像素，剛好放得下整數個字元 */
+  const side = [gx, gy].map((step) => ceil((edge * (1 + 2 * PAD) * script.ratio) / step) * step);
+  const [across, down] = [side[0] / gx, side[1] / gy];
+
+  /** 寫一個字：起筆重、收筆乾，撇捺帶一點飛白 */
+  function write(x: number, y: number, fromX: number, fromY: number) {
     if (!bag.length) bag = WORDS.map((word) => ({ word, key: random() })).sort((a, b) => a.key - b.key).map(({ word }) => word);
-    const [w, h] = [ceil(edge / stepX), ceil(edge / stepY)];
-    const sheet = new OffscreenCanvas(w * 2, h * 2);
-    const pen = sheet.getContext('2d', { willReadFrequently: true })!;
-    pen.scale((w * 2) / edge, (h * 2) / edge);
-    pen.translate(edge / 2, edge / 2);
-    pen.rotate((random() - 0.5) * 0.26);
-    pen.font = `bold ${edge * 0.98}px ${BRUSH}`;
-    pen.textAlign = 'center';
-    pen.textBaseline = 'middle';
-    pen.fillText(bag.pop()!, 0, edge * 0.03);
-    const { data } = pen.getImageData(0, 0, w * 2, h * 2);
-    const mask = new Float32Array(w * h);
+    const { ratio, red, day, pick } = script;
+    const [w, h] = side;
+    const shape = new OffscreenCanvas(w, h);
+    const pen = shape.getContext('2d', { willReadFrequently: true })!;
+    pen.translate(w / 2, h / 2);
+    // 往右上斜一點，像行書的筆勢
+    pen.transform(1, -0.07, -0.1, 1.04, 0, 0);
+    pen.rotate((random() - 0.5) * 0.14);
+    pen.scale((edge * ratio) / 1000, (edge * ratio) / 1000);
+    const word = new Path2D(STROKES[bag.pop()!]);
+    pen.fill(word);
+    pen.lineWidth = 12;
+    pen.lineJoin = 'round';
+    pen.stroke(word);
     const seed = random() * 50;
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const from = (j * 2 * w * 2 + i * 2) * 4 + 3;
-      const solid = (data[from] + data[from + 4] + data[from + w * 8] + data[from + w * 8 + 4]) / 1020;
-      // 毛絲順著右下的筆勢
-      const hair = noise((i * stepX + j * stepY) / (60 * size) + seed, (i * stepX - j * stepY) / (6 * size), seed);
-      mask[j * w + i] = 0.95 * min(1, solid * 1.35) * (0.9 + 0.1 * smooth(0.2, 0.45, hair));
+    wear(shape, ratio, seed, (px, py) => {
+      const hair = noise((px + py) / 34 + seed, (px - py) / 2.6, seed);
+      return 1 - 0.7 * smooth(0.62, 0.8, hair) * smooth(0.46, 0.66, noise(px / 26, py / 26, seed + 4));
+    });
+    const { paste, letters } = engrave({ shape, grain: script.grain, red, day, pick, bleed: 0.2, weight: (u, v) => 0.95 - 0.35 * (u + v) / 2 + 0.7 * (noise(u * 5, v * 5, seed + 8) - 0.5) });
+    const [cx, cy] = [clamp(x, edge * 0.5, wide * stepX - edge * 0.5), clamp(y, edge * 0.5, high * stepY - edge * 0.62)];
+    const [left, top] = [cx - w / ratio / 2, cy - h / ratio / 2];
+
+    const field = () => new Float32Array(across * down);
+    const [delay, melt, driftX, driftY] = [field(), field(), field(), field()];
+    // 散開從右下的收筆開始，往起筆的地方退
+    const when = (u: number, v: number) => (1 - (u + v) / 2) * 1.5 + noise(u * 6, v * 6, seed + 2) * 1.6;
+    for (let j = 0, at = 0; j < down; j++) for (let i = 0; i < across; i++, at++) {
+      const [u, v] = [(i + 0.5) / across, (j + 0.5) / down];
+      const far = hypot(left + (u * w) / ratio - fromX, top + (v * h) / ratio - fromY) - hypot(cx - fromX, cy - fromY);
+      delay[at] = clamp(0.45 + far / edge) * 0.32 + noise(i / 3, j / 3, seed) * 0.1;
+      melt[at] = when(u, v);
+      driftX[at] = ((u - 0.5) * 26 + (noise(u * 4, v * 4, seed + 11) - 0.5) * 44) * ratio;
+      driftY[at] = ((v - 0.5) * 20 + (noise(u * 4, v * 4, seed + 17) - 0.5) * 44) * ratio;
     }
-    const px = clamp(x, edge * 0.5, wide * stepX - edge * 0.5);
-    const py = clamp(y, edge * 0.5, high * stepY - edge * 0.62);
-    const [left, top] = [floor(px / stepX - w / 2), floor(py / stepY - h / 2)];
-    // 從咬下去的地方往外滲，再加一點不規則，邊緣像紙在吃墨
-    const delay = new Float32Array(w * h);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const far = hypot((left + i) * stepX - fromX, (top + j) * stepY - fromY) - hypot(px - fromX, py - fromY);
-      delay[j * w + i] = clamp(0.4 + far / edge, 0, 1) * 0.22 + noise(i / 4, j / 4, seed) * 0.2;
+    const { data } = pen.getImageData(0, 0, w, h);
+    const spill: Word['spill'] = [];
+    for (let j = floor(top / stepY); j <= (top + h / ratio) / stepY; j++) for (let i = floor(left / stepX); i <= (left + w / ratio) / stepX; i++) {
+      if (i < 1 || j < 1 || i > wide - 2 || j > high - 2) continue;
+      let sum = 0;
+      for (const [a, b] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+        const [px, py] = [floor(((i + a) * stepX - left) * ratio), floor(((j + b) * stepY - top) * ratio)];
+        if (px >= 0 && py >= 0 && px < w && py < h) sum += data[(py * w + px) * 4 + 3] / 1020;
+      }
+      if (sum > 0.05) spill.push({ at: j * wide + i, amount: (1.5 * sum) / THICK, when: when((((i + 0.5) * stepX - left) * ratio) / w, (((j + 0.5) * stepY - top) * ratio) / h) });
     }
-    words.push({ delay, shown: new Float32Array(w * h), ripe: 0, loose: false, mask, wide: w, high: h, left, top, x: px, y: py, age: 0 });
+    const under = new Map<number, number>();
+    for (const { at, amount } of spill) for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) {
+      const near = at + q * wide + p;
+      const much = min(1, amount) * (1 - 0.3 * hypot(p, q));
+      if (near >= 0 && near < wide * high && much > (under.get(near) ?? 0)) under.set(near, much);
+    }
+    // 空白的地方不用畫，省掉大半
+    const inked = (i: number, j: number) => {
+      for (let y = max(0, j * gy); y < min(h, (j + 1) * gy); y += 2) for (let x = max(0, i * gx); x < min(w, (i + 1) * gx); x += 2) if (data[(y * w + x) * 4 + 3] > 12) return true;
+      return false;
+    };
+    const solid = delay.map((_, at) => +inked(at % across, floor(at / across)));
+    const cells = [...delay.keys()].filter((at) => [-across, -1, 0, 1, across].some((step) => solid[at + step]));
+    const whole = new OffscreenCanvas(w, h);
+    const both = whole.getContext('2d', { willReadFrequently: true })!;
+    both.drawImage(paste, 0, 0);
+    both.drawImage(letters, 0, 0);
+    words.push({ whole, cells, under: [...under], x: cx, y: cy, age: 0, ripe: 0, loose: false, paste, letters, view: new OffscreenCanvas(w, h), delay, melt, driftX, driftY, spill });
   }
 
   const grow = (x0: number, y0: number, x1: number, y1: number) => {
@@ -91,12 +144,20 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
     box = [max(0, min(now[0], floor(x0))), max(0, min(now[1], floor(y0))), min(wide - 1, max(now[2], ceil(x1))), min(high - 1, max(now[3], ceil(y1)))];
   };
 
+  /** 哪些 4×4 的地方附近有血，沒有的整塊跳過 */
+  const busy = new Uint8Array(cw * ch);
   function flow(seconds: number, pulls: Pull[]) {
     if (!box) return;
     const [x0, y0, x1, y1] = [max(1, box[0] - 5), max(1, box[1] - 5), min(wide - 2, box[2] + 5), min(high - 2, box[3] + 5)];
     const [c0, r0, c1, r1] = [x0 >> 2, y0 >> 2, min(cw - 1, (x1 >> 2) + 1), min(ch - 1, (y1 >> 2) + 1)];
+    busy.fill(0);
+    for (let j = box[1]; j <= box[3]; j++) for (let i = box[0]; i <= box[2]; i++) if (mist[j * wide + i]) busy[(j >> 2) * cw + (i >> 2)] = 2;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (busy[r * cw + c] === 2) {
+      for (let q = max(0, r - 2); q <= min(ch - 1, r + 3); q++) for (let p = max(0, c - 2); p <= min(cw - 1, c + 3); p++) busy[q * cw + p] ||= 1;
+    }
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const at = r * cw + c;
+      if (!busy[at]) continue;
       const [x, y] = [c * 4 * stepX, r * 4 * stepY];
       let [vx, vy, weight] = [0, 0, 0];
       for (const pull of pulls) {
@@ -131,6 +192,10 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
     let [a0, b0, a1, b1] = [wide, high, 0, 0];
     for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
       const [c, r] = [i >> 2, j >> 2];
+      if (!busy[r * cw + c]) {
+        i |= 3;
+        continue;
+      }
       const [fc, fr] = [(i & 3) / 4, (j & 3) / 4];
       const from = r * cw + c;
       const vx = (flowX[from] * (1 - fc) + flowX[min(from + 1, r * cw + cw - 1)] * fc) * (1 - fr) + (flowX[from + cw] * (1 - fc) + flowX[from + cw + 1] * fc) * fr;
@@ -158,53 +223,71 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
     if (a1 >= a0) box = [a0, b0, a1, b1];
   }
 
-  /** 照時間往外滲，再照水的晃動擺一擺 */
-  function soak(word: Word, seconds: number, time: number) {
-    const { mask, delay, shown, age, wide: w, high: h } = word;
-    if (age > 0.75) word.ripe += seconds;
-    // 剛浮出來晃得多，快停時幾乎不動
-    const sway = 1.1 - 0.9 * smooth(0, 1.6, word.ripe);
-    const wet = (i: number, j: number) => {
-      if (i < 0 || j < 0 || i >= w || j >= h) return 0;
-      const at = j * w + i;
-      return mask[at] && mask[at] * smooth(delay[at], delay[at] + SOAK, age);
-    };
-    for (let j = 0, at = 0; j < h; j++) {
-      const u0 = sway * (sin(j * 0.32 + time * 1.5) + 0.5 * sin(j * 0.13 - time * 0.9));
-      for (let i = 0; i < w; i++, at++) {
-        const u = i + u0;
-        const v = j + sway * 0.6 * sin(i * 0.27 + time * 1.2);
-        const [a, b] = [floor(u), floor(v)];
-        const [s, t] = [u - a, v - b];
-        shown[at] = (wet(a, b) * (1 - s) + wet(a + 1, b) * s) * (1 - t) + (wet(a, b + 1) * (1 - s) + wet(a + 1, b + 1) * s) * t;
+  /** 照時間把每個小字元擺上去：浮出來、停著、再飄走 */
+  function show({ whole, cells, paste, letters, view, delay, melt, driftX, driftY, age, ripe }: Word, time: number) {
+    // 每格都要送進顯示卡，放在記憶體裡畫比較省
+    const pen = view.getContext('2d', { willReadFrequently: true })!;
+    pen.globalCompositeOperation = 'source-over';
+    pen.clearRect(0, 0, view.width, view.height);
+    const loose = ripe - HOLD;
+    // 剛浮出來時一排一排跟著水晃，很快停住
+    const sway = (1 - smooth(0.3, 1.5, age)) * 2.2 * script.ratio;
+    for (const at of cells) {
+      const gone = loose > 0 ? clamp((loose - melt[at]) / MELT) : 0;
+      const level = age > 1 ? 1 : smooth(delay[at], delay[at] + SOAK, age);
+      if (level < 0.02 || gone === 1) continue;
+      const [i, j] = [at % across, floor(at / across)];
+      const [x, y, away] = [i * gx, j * gy, gone * gone];
+      const shift = sway && sway * sin(j * 0.7 + time * 4);
+      if (!gone) {
+        pen.globalAlpha = level;
+        pen.drawImage(whole, x, y, gx, gy, x + shift, y, gx, gy);
+        continue;
       }
+      // 印泥先在原地化掉，剩下的字元才飄走
+      if (gone < 0.55) {
+        pen.globalAlpha = level * (1 - smooth(0, 0.55, gone));
+        pen.drawImage(paste, x, y, gx, gy, x, y, gx, gy);
+      }
+      pen.globalAlpha = level * (1 - smooth(0.35, 1, gone));
+      pen.drawImage(letters, x, y, gx, gy, x + driftX[at] * away, y + driftY[at] * away, gx, gy);
     }
+    const dark = 0.8 * (1 - smooth(0.15, 0.75, age));
+    if (dark < 0.02) return;
+    pen.globalCompositeOperation = 'source-atop';
+    pen.globalAlpha = dark;
+    pen.fillStyle = `rgb(${script.ink.join(' ')})`;
+    pen.fillRect(0, 0, view.width, view.height);
   }
 
   return {
-    die: brush,
+    die: write,
     edge,
+    side,
     words,
+    /** 換深淺色；已經浮在水上的字維持原本的顏色，散掉就沒了 */
+    recolour(red: Rgb, ink: Rgb, day: boolean) { Object.assign(script, { red, ink, day }); },
     /** 字還佔著多少地方，1 是整個，0 是已經散掉；水紋照這個讓開 */
-    room: ({ age, ripe }: Word) => smooth(0, 0.8, age) * (1 - smooth(HOLD + 1, HOLD + BLOOM, ripe)),
+    room: ({ age, ripe }: Word) => smooth(0, 0.5, age) * (1 - smooth(HOLD + 1, HOLD + BLOOM, ripe)),
     step(seconds: number, pulls: Pull[], time: number) {
       if (!seconds) return;
       flow(seconds, pulls);
       for (let n = words.length; n--;) {
         const word = words[n];
         word.age += seconds;
-        if (word.ripe >= HOLD) word.ripe += seconds;
-        else {
-          soak(word, seconds, time);
-          if (word.ripe >= HOLD) {
-            word.loose = true;
-            for (let j = 0; j < word.high; j++) for (let i = 0; i < word.wide; i++) {
-              const [x, y] = [word.left + i, word.top + j];
-              if (x > 0 && y > 0 && x < wide - 1 && y < high - 1) mist[y * wide + x] = max(mist[y * wide + x], -Math.log(1 - word.shown[j * word.wide + i]) / THICK);
-            }
-            grow(max(1, word.left), max(1, word.top), min(wide - 2, word.left + word.wide), min(high - 2, word.top + word.high));
+        if (word.age > 0.75) word.ripe += seconds;
+        const loose = word.ripe - HOLD;
+        if (loose > 0) {
+          if (loose <= seconds) word.loose = true;
+          // 字元鬆開多少，就交多少紅給霧
+          for (const { at, amount, when } of word.spill) {
+            const [was, now] = [clamp((loose - seconds - when) / MELT), clamp((loose - when) / MELT)];
+            if (now > was) mist[at] += amount * (now - was);
           }
+          grow(max(1, (word.x - edge * 0.75) / stepX), max(1, (word.y - edge * 0.75) / stepY), min(wide - 2, (word.x + edge * 0.75) / stepX), min(high - 2, (word.y + edge * 0.75) / stepY));
         }
+        // 停著不動的時候不用重畫
+        if (word.ripe < HOLD + 4.5 && (word.age < 1.7 || loose > 0)) show(word, time);
         if (word.ripe > HOLD + BLOOM) words.splice(n, 1);
       }
     },
@@ -213,31 +296,23 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
       const [i, j] = [floor(x / stepX), floor(y / stepY)];
       return i < 0 || j < 0 || i >= wide || j >= high ? 0 : 1 - exp(-mist[j * wide + i]);
     },
-    /** 字被身體壓住的地方，把墨調淡一點 */
-    glow(ink: Float32Array) {
-      for (const { ripe, shown, left, top, wide: w, high: h } of words) if (ripe < HOLD) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-        const v = shown[j * w + i];
-        const [x, y] = [left + i, top + j];
-        if (v < 0.02 || x < 0 || y < 0 || x >= wide || y >= high) continue;
-        for (const k of [0, 1, wide * 2, wide * 2 + 1]) ink[y * wide * 4 + x * 2 + k] *= 1 - 0.65 * v;
+    /** 現在還看得到的字，和要擺在畫面的哪裡（實際像素） */
+    sheets: () => words.filter(({ ripe }) => ripe < HOLD + 4.5).map(({ view, x, y }): Sticker => ({ sheet: view, left: round(x * script.ratio - side[0] / 2), top: round(y * script.ratio - side[1] / 2) })),
+    /** 字底下的墨退淡；字散了墨再慢慢回來。墨的格子比霧細一倍 */
+    clear(ink: Float32Array) {
+      for (const { age, ripe, under } of words) {
+        const much = 0.72 * smooth(0, 0.35, age) * (1 - smooth(HOLD + 0.4, HOLD + 2.6, ripe));
+        if (much > 0.02) for (const [at, near] of under) {
+          const from = floor(at / wide) * wide * 4 + (at % wide) * 2;
+          for (const k of [0, 1, wide * 2, wide * 2 + 1]) ink[from + k] *= 1 - much * near;
+        }
       }
     },
-    /** 把霧和字畫進 red；剛浮出來的字還是墨色，畫進 ink（格子細一倍） */
-    draw(red: Float32Array, ink: Float32Array) {
+    /** 把霧畫進 red */
+    draw(red: Float32Array) {
       if (box) for (let j = box[1]; j <= box[3]; j++) for (let i = box[0]; i <= box[2]; i++) {
         const m = mist[j * wide + i];
         if (m) red[j * wide + i] = 1 - exp(-m * THICK);
-      }
-      for (const { ripe, age, shown, left, top, wide: w, high: h } of words) if (ripe < HOLD) {
-        const dark = 0.75 * (1 - smooth(0.2, 0.9, age));
-        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-          const v = shown[j * w + i];
-          const [x, y] = [left + i, top + j];
-          if (v < 0.02 || x < 0 || y < 0 || x >= wide || y >= high) continue;
-          const at = y * wide + x;
-          if (red[at] < v) red[at] = v;
-          if (dark) for (const k of [0, 1, wide * 2, wide * 2 + 1]) ink[y * wide * 4 + x * 2 + k] = max(ink[y * wide * 4 + x * 2 + k], v * dark);
-        }
       }
     },
   };

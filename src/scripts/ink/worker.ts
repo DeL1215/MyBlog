@@ -8,21 +8,24 @@
 import { aside } from '../ascii/aside';
 import { clamp, cloudy, mix, noise, smooth, speckle, type Rgb } from '../ascii/noise';
 import { fit, makePicker, measureGlyphs, serve, type Stage } from '../ascii/print';
-import { AT, between, bristles, HALF, lean, makeBrush, NODES, paintShark, tabulate, type Print } from './brush';
+import { AT, between, bristles, HALF, makeBrush, makeLoad, NODES, paintShark, tabulate, type Print } from './brush';
 import { makeWater, type Push } from './water';
 import { makeTooth } from './paper';
 import { makePress } from './press';
+import { STROKES } from './strokes';
+import { GRAIN, makeGrain, soak } from './soak';
 import { makeMist, type Pull } from './mist';
-import { FLIGHT, RIPPLE, startSwim, type Orbit, type Swimmer } from './swim';
+import { engrave, wear } from './engrave';
+import { DRIP, FLIGHT, RIPPLE, startSwim, type Orbit, type Swimmer } from './swim';
 
-const { abs, ceil, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
+const { atan2, abs, ceil, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
 /** 一格字分成幾點 */
 const [FINE, TALL] = [4, 6];
 /** 墨分六色 */
 const SHADES = 6;
 const PAINT = {
-  day: { paper: [237, 233, 222], ink: [22, 24, 28], red: [188, 42, 32], wash: 0.8 },
-  night: { paper: [19, 21, 25], ink: [226, 228, 226], red: [206, 62, 48], wash: 0.5 },
+  day: { paper: [237, 233, 222], ink: [17, 19, 23], red: [188, 42, 32], wash: 1 },
+  night: { paper: [19, 21, 25], ink: [226, 228, 226], red: [206, 62, 48], wash: 0.52 },
 } satisfies Record<string, { paper: Rgb; ink: Rgb; red: Rgb; wash: number }>;
 /** 從腰腹放出去的那一筆，到筆尖為止（以身長計）：多濃、多乾、半寬。它就是身體的後半段，跟著一起擺 */
 const ALONG = [0.38, 0.5, 0.65, 0.78, 0.9, 0.98, 1.08, 1.25, 1.5, 1.8, 2.1, 2.3];
@@ -38,7 +41,7 @@ const LOBES = [
 const [STALK, NOTCH] = [0.89, 1.02];
 
 /** 夜晚的配角濃一點 */
-const NIGHT = 1.15;
+const NIGHT = 1.4;
 /** 顏色從純墨到純朱紅分幾階 */
 const MIXES = 5;
 
@@ -63,26 +66,38 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
   const hero = { cx, cy, rx, ry, way: 1, length, lap: 27, hunts: true, extra: false };
   /** 配角：圓心、圈子大小、身長、濃淡。前三隻一直留在畫面裡，最後一隻小的會慢慢浮現又沉下去 */
   const far = ([
-    [0.47, 0.44, 0.17, 0.13, 0.42, 0.76, -1, 0.2],
-    [0.54, 0.52, 0.18, 0.14, 0.46, 0.8, -1, 2.3],
-    [0.5, 0.48, 0.2, 0.15, 0.5, 0.86, -1, 4.4],
-    [0.82, 0.16, 0.1, 0.07, 0.3, 0.6, 1, 2],
+    [0.47, 0.44, 0.17, 0.13, 0.42, 0.56, -1, 0.2],
+    [0.54, 0.52, 0.18, 0.14, 0.46, 0.48, -1, 2.3],
+    [0.5, 0.48, 0.2, 0.15, 0.5, 0.67, -1, 4.4],
+    [0.82, 0.16, 0.1, 0.07, 0.3, 0.43, 1, 2],
   ] as const).map(([x, y, w, h, scale, strength, way, start]) => ({ strength, orbit: { cx: x * width, cy: y * height, rx: w * width, ry: h * height, way, start, length: length * scale, lap: 30 + 26 * (1 - scale), hunts: false, extra: scale < 0.4 } satisfies Orbit }));
   const swim = startSwim(width, height, [{ ...hero, start: -0.3 }, { ...hero, start: PI - 0.3 }, ...far.map(({ orbit }) => orbit)]);
 
   const toothOf = (day: boolean): Parameters<typeof makeTooth> => [ceil(width * ratio), ceil(height * ratio), ratio, paintOf(day).paper];
   const tooth = makeTooth(...toothOf(day));
-  const drawWater = makeWater({ columns, rows, tile, fine: FINE, tall: TALL, cx, cy, rx, ry, size });
+  const { pool, draw: drawWater } = makeWater({ columns, rows, tile, fine: FINE, tall: TALL, size });
 
+  // ---- 兩層畫布 ----
+  const [tw, th] = [round(tile[0] * ratio), round(tile[1] * ratio)];
+  let glyphs = new OffscreenCanvas(1, 1);
+  let pen = glyphs.getContext('2d')!;
+  fit(pen, tw);
+  pen.font = `bold ${pen.font}`;
+  const shapes = measureGlyphs();
+  const pick = makePicker(shapes);
   const ink = new Float32Array(wide * high);
   /** 朱紅比較糊，用一半細的格子就夠 */
   const red = new Float32Array((wide * high) / 4);
   /** 水變得慢，每秒重畫八次就夠，中間沿用這一張 */
   const waterInk = new Float32Array(wide * high);
+  const waterWet = new Float32Array(count);
   let waterAt = -1;
-  const mist = makeMist(wide / 2, high / 2, 2 / sx, 2 / sy, size);
+  /** 朱紅的字和印章用的小字元 */
+  const grain: [number, number] = [round((small ? 3 : 4) * ratio), round((small ? 5 : 7) * ratio)];
+  const mist = makeMist(wide / 2, high / 2, 2 / sx, 2 / sy, size, { red: paint.red, ink: paint.ink, day, ratio, grain, pick });
   const cells = new Float32Array(count);
   const redCells = new Float32Array(count);
+  /** 淡墨有多濕，一格一點 */
   const shadow = new Float32Array(count);
   const spare = new Float32Array(count);
   const spareRed = new Float32Array(count);
@@ -91,9 +106,13 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
   const beats = (a: number, b: number, lap: number) => (2.3 * lap) / (2 * PI * hypot(a, b) * Math.SQRT1_2);
   const swing = (s: number) => 0.006 + 0.05 * s ** 2.2;
 
+  /** 現在畫面上的是哪一種深淺色 */
+  let worn = day;
+
   // ---- 身體往後延伸的那一筆 ----
   const [coarse, damp] = [tabulate(bristles(31, 13), 8), tabulate(bristles(32, 4), 4.7)];
-  function sweep({ path, far, pace, orbit: { length, lap, rx: a, ry: b } }: Swimmer, strength: number, thread: Shark['thread']) {
+  function sweep({ path, far, pace, orbit: { length, lap, rx: a, ry: b } }: Swimmer, strength: number, shark: Shark) {
+    const { thread, load } = shark;
     const gap = 1.7;
     const beat = beats(a, b, lap);
     // 游得快，這一筆就拉得長、也比較乾
@@ -127,7 +146,8 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
         for (let j = 0; j <= sides; j++) {
           const t = (j / sides) * 2 - 1;
           // 兩側和身體同一邊：t 是從尾往頭量，要反過來
-          const v = tone * (0.38 + 0.62 * lean(-t)) * (0.84 + 0.32 * damp(s * 2, t)) * smooth(-0.05, 0.05, thread(s, -t) - dry - 0.2 * smooth(-0.1, 0.85, -t));
+          const full = load(s, -t);
+          const v = tone * full * (0.84 + 0.32 * damp(s * 2, t)) * smooth(-0.05, 0.05, thread(s, -t) - dry - 0.2 * (1 - full));
           if (v < 0.03) continue;
           const off = t * half;
           for (let i = 0; i < steps; i++) {
@@ -141,13 +161,14 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
       }
       old = now;
     }
-    if (tail.length > 3) flukes(tail, length, strength, thread);
+    if (tail.length > 3) flukes(tail, length, strength, shark);
   }
   /**
    * 尾鰭：畫在身體自己的中線上，身體怎麼彎它就怎麼彎。
    * 前緣從尾柄最細的地方順著張開到尖端，後緣凹進去留一個缺口，長筆從缺口接著流出去。
    */
-  function flukes(tail: { x: number; y: number; d: number }[], length: number, strength: number, thread: Shark['thread']) {
+  function flukes(tail: { x: number; y: number; d: number }[], length: number, strength: number, shark: Shark) {
+    const { thread, load } = shark;
     const place = (d: number): [number, number] => {
       let k = 1;
       while (k < tail.length - 1 && tail[k].d > d) k++;
@@ -156,7 +177,7 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
       return [a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f];
     };
     for (const { side, tip, reach } of LOBES) {
-      const steps = ceil((tip - STALK) * length * 1.3);
+      const steps = ceil((tip - STALK) * length * 0.85);
       for (let k = 0; k <= steps; k++) {
         const d = STALK + ((tip - STALK) * k) / steps;
         const [x, y] = place(d);
@@ -167,13 +188,13 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
         const [nx, ny] = [(-(hy - by) / run) * side, ((hx - bx) / run) * side];
         const outer = 0.029 + (reach - 0.029) * ((d - STALK) / (tip - STALK)) ** 1.3;
         const inner = d < NOTCH ? 0 : reach * ((d - NOTCH) / (tip - NOTCH)) ** 0.92;
-        const sides = max(1, ceil((outer - inner) * length * 1.2));
+        const sides = max(1, ceil((outer - inner) * length * 0.85));
         for (let j = 0; j <= sides; j++) {
           // q 從後緣到前緣：前緣壓得重，後緣一絲一絲散開
           const q = j / sides;
           const off = (inner + (outer - inner) * q) * length;
           const dry = 0.5 * smooth(NOTCH - 0.02, tip, d) * (1 - smooth(0.1, 0.75, q));
-          const v = strength * (0.62 + 0.38 * q) * smooth(-0.05, 0.05, thread(d, -side * q) - dry);
+          const v = strength * max(load(d, -side * q), 0.7 * smooth(0.72, 0.95, q)) * smooth(-0.05, 0.05, thread(d, -side * q) - dry);
           if (v < 0.03) continue;
           const px = floor((x + nx * off) * sx);
           const py = floor((y + ny * off) * sy);
@@ -218,7 +239,7 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
   const sharks = swim.swimmers.map((swimmer, i) => {
     const near = swimmer.orbit.hunts;
     const strength = near ? 1 : far[i - 2].strength * (day ? 1 : NIGHT);
-    return { swimmer, near, strength, shown: 1, stain: new Float32Array(NODES), spine: makeSpine(), thread: makeBrush(7 + i * 13), print: paintShark(swimmer.orbit.length, 7 + i * 13, near ? 6 * max(0.62, size) : 4, near ? 1 : 0.7) };
+    return { swimmer, near, strength, shown: 1, stain: new Float32Array(NODES), spine: makeSpine(), thread: makeBrush(7 + i * 13), load: makeLoad(7 + i * 13), print: paintShark(swimmer.orbit.length, 7 + i * 13, near ? 6 * max(0.62, size) : 4, near ? 1 : 0.7, 0.715 / sx) };
   });
   type Shark = (typeof sharks)[number];
   /** 身體沿著頭游過的路，再加上擺尾和咬到時的甩頭 */
@@ -279,14 +300,7 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
     }
   }
 
-  // ---- 兩層畫布 ----
-  const [tw, th] = [round(tile[0] * ratio), round(tile[1] * ratio)];
-  let glyphs = new OffscreenCanvas(1, 1);
-  let pen = glyphs.getContext('2d')!;
-  fit(pen, tw);
-  pen.font = `bold ${pen.font}`;
-  const shapes = measureGlyphs();
-  const pick = makePicker(shapes);
+  // ---- 底下那層墨 ----
   const washSheet = new OffscreenCanvas(columns, rows);
   const washPen = washSheet.getContext('2d')!;
   const washData = washPen.createImageData(columns, rows);
@@ -361,6 +375,158 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
     }
   }
 
+  /** 偶爾有一群小魚遠遠游過：墨比丟下去的小魚淡一半，鯊魚靠近就讓開。只是背景，不會被吃 */
+  const [ROUND, CROSS] = [52, 24];
+  /** 場景打開前會先游一段，從打開那一刻起算，八秒後來第一群 */
+  const opened = swim.clock() + 8 - ROUND;
+  const school: { x: number; y: number }[] = [];
+  function drawSchool(time: number) {
+    school.length = 0;
+    const round = (time - opened) / ROUND;
+    const turn = floor(round);
+    const p = ((round - turn) * ROUND) / CROSS;
+    if (turn < 1 || p > 1) return;
+    const luck = (k: number) => speckle(turn, 60 + k);
+    const scale = max(0.62, size);
+    const way = luck(1) < 0.5 ? -1 : 1;
+    // 走中間那片留白；鯊魚靠近時整群一起讓開，隊形才不會散
+    const [reach, tilt] = [150 * scale, (luck(2) - 0.5) * height * 0.3];
+    const run = p * (width + reach * 2) - reach;
+    const wave = (at: number) => cy + tilt * (at / width - 0.5) * 2 + sin((at / width) * 3.4 + luck(4) * 6) * height * 0.06;
+    let [x0, y0] = [way > 0 ? run : width - run, wave(run)];
+    const slope = (wave(run + 1) - wave(run - 1)) / 2;
+    for (const { near, spine, swimmer } of sharks) if (near) for (let i = 0; i < NODES; i += 22) {
+      const [dx, dy] = [x0 - spine.x[i], y0 - spine.y[i]];
+      const far = hypot(dx, dy) || 1;
+      const give = max(0, swimmer.orbit.length * 0.2 + 60 * scale - far) * 0.7;
+      x0 += (dx / far) * give;
+      y0 += (dy / far) * give;
+    }
+    const heading = atan2(slope, way);
+    for (let n = 0, all = (small ? 9 : 14) + floor(luck(3) * 6); n < all; n++) {
+      const long = (24 + 8 * speckle(n, 53)) * scale;
+      // 前窄後寬的一群，彼此錯開，前後慢慢換位子
+      const back = (n / all) * 190 * scale + 12 * scale * sin(time * 0.6 + n * 2.1);
+      const side = ((n * 0.618) % 1 - 0.5) * (50 + 80 * sin((n / all) * PI)) * scale + 5 * scale * sin(time * 0.9 + n * 1.7);
+      const [x, y] = [x0 - cos(heading) * (back - 95 * scale) - sin(heading) * side, y0 - sin(heading) * (back - 95 * scale) + cos(heading) * side];
+      const angle = heading + 0.12 * sin(time * 1.3 + n);
+      drawFish(x, y, angle, long, 0.52 + 0.1 * speckle(n, 54), time * 8 + n * 2.6);
+      school.push({ x: x - cos(angle) * long * 0.4, y: y - sin(angle) * long * 0.4 });
+    }
+  }
+
+  // 一種東西一個函式：全部寫在 render 裡會太大，每次有新東西出現，瀏覽器都要整個重新編譯
+  function drawSplashes() {
+    // 落水的同心圓：一圈接一圈往外走，每一圈都是有粗細、有斷筆的墨線
+    for (const { x, y, age } of swim.ripples) for (let n = 0; n < 5; n++) {
+      const t = age - 0.2 - n * 0.34;
+      if (t <= 0) continue;
+      const r = 104 * max(0.62, size) * t ** 0.72;
+      const fade = (1 - smooth(0.25, 1, age / RIPPLE)) * smooth(0, 0.15, t) * (1 - n * 0.11);
+      const steps = ceil((2 * PI * max(4, r)) / 1.8);
+      for (let q = 0; q < steps; q++) {
+        const lift = lifts[n * 120 + floor((q / steps) * 120)];
+        const v = 0.9 * fade * smooth(0.28, 0.48, lift);
+        if (v < 0.06) continue;
+        const [ox, oy] = [cos((q / steps) * 2 * PI), sin((q / steps) * 2 * PI)];
+        for (let d = 0; d <= 3.4 * fade * smooth(0.35, 0.8, lift); d += 1.7) {
+          const [px, py] = [floor((x + ox * (r - d)) * sx), floor((y + oy * (r - d)) * sy)];
+          if (px < 0 || py < 0 || px >= wide - 1 || py >= high) continue;
+          const at = py * wide + px;
+          if (ink[at] < v) ink[at] = v;
+          if (ink[at + 1] < v) ink[at + 1] = v;
+        }
+      }
+    }
+    // 皇冠一樣的水花：從落點往外撇的短筆，起筆重、收筆尖
+    for (const { x, y, age, lean, seed } of swim.ripples) if (age < 0.75) {
+      const count = small ? 9 : 13;
+      for (let n = 0; n < count; n++) {
+        const luck = (k: number) => speckle(seed + n, 30 + k);
+        const a = lean + ((n + 0.7 * luck(0)) / count) * 2 * PI;
+        const reach = (44 + 44 * luck(1) + 44 * max(0, cos(a - lean))) * max(0.62, size);
+        const p = clamp(age / (0.46 + 0.24 * luck(2)));
+        const [head, foot] = [reach * (1 - (1 - p) ** 2.4), reach * p ** 1.7];
+        const thick = (2 + 3 * luck(3)) * max(0.7, size) * (1 - 0.6 * p);
+        for (let d = foot; d <= head; d += 1.6) dab(ink, x + cos(a) * d, y + sin(a) * d, max(0.8, thick * (1 - 0.75 * ((d - foot) / max(1, head - foot)))), 0.95 * (1 - smooth(0.7, 1, p)));
+      }
+    }
+    // 水珠飛出去、落回水面，各點出一個小圈
+    for (const { x, y, fromX, fromY, age, air, size: r } of swim.drops) {
+      if (age < 0) {
+        const t = 1 + age / air;
+        dab(ink, fromX + (x - fromX) * t, fromY + (y - fromY) * t - sin(t * PI) * 16 * size, r * (1 + 0.5 * sin(t * PI)), 0.92);
+        continue;
+      }
+      const wide = (4 + 22 * (1 - exp(-age * 2.4))) * max(0.62, size);
+      const v = 0.9 * (1 - smooth(0.2, 1, age / DRIP));
+      for (let q = 0, steps = ceil((2 * PI * wide) / 1.8); q < steps; q++) {
+        const a = (q / steps) * 2 * PI;
+        const lift = lifts[((floor(x) % 5) * 120 + floor((q / steps) * 120)) % 600];
+        if (lift > 0.36) dab(ink, x + cos(a) * wide, y + sin(a) * wide, 0.9, v * smooth(0.36, 0.55, lift));
+      }
+    }
+  }
+  function drawTrails() {
+    // 游過的地方留下一片淡墨，變得慢，跟著水一起更新就好：身邊最濕，越後面越寬越淡，最後乾掉
+    for (const { near, shown, strength, swimmer: { path, far, orbit: { length, way } } } of sharks) {
+      let last = Infinity;
+      for (let k = path.length; k--;) {
+        const { x, y, far: at } = path[k];
+        const d = (far - at) / length;
+        if (d > 2.4) break;
+        if (last - at < length * 0.05) continue;
+        last = at;
+        const uneven = noise(x / (90 * size), y / (90 * size), 4.6);
+        // 只往外側化開，內側留白，輪廓才乾淨
+        const ahead = path[min(path.length - 1, k + 1)];
+        const behind = path[max(0, k - 1)];
+        const run = hypot(ahead.x - behind.x, ahead.y - behind.y) || 1;
+        const aside = (way * length * (0.045 + 0.03 * d)) / run;
+        pool(waterWet, x + (ahead.y - behind.y) * aside, y - (ahead.x - behind.x) * aside, length * (0.1 + 0.04 * d) * (0.35 + 1.3 * uneven), (near ? 1 : 0.62 * strength * shown) * (1 - smooth(0.2, 2.2, d)) * (0.6 + 0.7 * uneven) * smooth(-0.05, 0.12, d));
+      }
+    }
+  }
+  /** 這一格才有的淡墨：空中小魚的影子、落水暈開的墨 */
+  function drawWakes() {
+    shadow.set(waterWet);
+    // 魚群底下一層很淡的墨，一尾一尾才連成一群
+    for (const { x, y } of school) pool(shadow, x, y, 34 * max(0.62, size), 0.3);
+    // 小魚還在空中：影子在落點，越接近水面越小越濃
+    for (const { x, y, age } of swim.prey) if (age < 0) {
+      const t = 1 + age / FLIGHT;
+      pool(shadow, x, y, (62 - 34 * t) * max(0.62, size), 0.2 + 0.6 * t * t);
+    }
+    // 落水的地方暈開一灘墨，慢慢變大變淡
+    for (const { x, y, age, lean } of swim.ripples) {
+      const wide = (22 + 74 * (1 - exp(-age * 1.5))) * max(0.62, size);
+      pool(shadow, x + cos(lean) * wide * 0.25, y + sin(lean) * wide * 0.25, wide, 0.95 * smooth(0, 0.08, age) * (1 - smooth(0.3, 3.2, age)));
+    }
+  }
+  function drawFlights(time: number) {
+    // 還在空中的小魚：離眼睛近所以大，越掉越快、越來越小；翻身帶出一道乾筆，落水後才淡掉
+    for (const { x, y, fromX, fromY, angle, age } of swim.prey) if (age < 0.4) {
+      const t = min(1, 1 + age / FLIGHT);
+      const place = (t: number): [number, number] => [fromX + (x - fromX) * t, fromY + (y - fromY) * t ** 0.92 - sin(t * PI) * 78 * max(0.6, size)];
+      const shown = 0.8 * (1 - smooth(0, 0.4, age)) * smooth(0.06, 0.3, t);
+      const start = max(0, t - 0.36 + 0.36 * smooth(0, 0.4, age));
+      const steps = small ? 40 : 70;
+      for (let k = 0; k <= steps; k++) {
+        const f = k / steps;
+        // 筆跡從魚尾後面才開始，魚的樣子才看得出來
+        if (age < 0 && f > 0.72) break;
+        const [px, py] = place(start + (t - start) * f);
+        const hair = lifts[(floor(angle * 90) + k * 5) % 600];
+        // 兩絲分岔的筆毛，越舊的那頭越細越斷
+        for (const side of [-1, 1]) if (hair + 0.3 * f > (side < 0 ? 0.36 : 0.5)) dab(ink, px + side * 2.6 * size * f, py + side * 1.2 * size * f, max(0.7, 2.6 * max(0.62, size) * f ** 1.2), shown * f * 0.75);
+      }
+      if (age >= 0) continue;
+      const [px, py] = place(t);
+      const long = 28 * max(0.62, size) * (1.15 + 2.3 * (1 - t ** 1.5));
+      drawFish(px, py, angle + 5.2 * (1 - t) ** 1.5, long, 0.95 * smooth(0, 0.12, t), time * 26);
+    }
+  }
+
   function render(seconds: number) {
     const time = swim.clock();
     red.fill(0);
@@ -380,10 +546,13 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
     if (!seconds || time - waterAt > 0.115) {
       waterAt = time;
       waterInk.fill(0);
-      drawWater(waterInk, time, pushes, swim.ripples);
+      waterWet.fill(0);
+      // 水比鯊魚退一階，濃的才顯得濃
+      drawWater(waterInk, waterWet, time, pushes, swim.ripples, (worn ? 0.78 : 0.7) * (small ? 0.78 : 1));
+      drawTrails();
     }
     ink.set(waterInk);
-    mist.draw(red, ink);
+    mist.draw(red);
     // 配角慢慢浮沉：浮上來墨濃，沉下去變淡，但一直看得到。額外的那隻小鯊魚才會慢慢浮現又沉下去，靠近主角也會沉
     for (const shark of sharks) if (!shark.near) {
       let gap = Infinity;
@@ -392,62 +561,29 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
       const wanted = shark.swimmer.orbit.extra ? smooth(room, room + length * 0.16, gap) * smooth(-0.25, 0.35, sin(time * 0.11 + 1)) : 0.84 + 0.24 * sin(time * 0.21 + shark.strength * 60);
       shark.shown += (wanted - shark.shown) * (seconds ? 1 - exp(-seconds * (wanted < shark.shown ? 1.6 : 0.5)) : 1);
     }
+    drawSchool(time);
     for (const shark of sharks) if (!shark.near) {
       if (!shark.shown) continue;
-      sweep(shark.swimmer, shark.strength * 0.9 * shark.shown, shark.thread);
+      sweep(shark.swimmer, shark.strength * 0.9 * shark.shown, shark);
       stamp(shark.print, shark.spine, shark.strength * shark.shown, 0.03);
     }
-    // 落水的同心圓：一圈接一圈往外走，每一圈都是有粗細、有斷筆的墨線
-    for (const { x, y, age } of swim.ripples) for (let n = 0; n < 5; n++) {
-      const t = age - n * 0.34;
-      if (t <= 0) continue;
-      const r = 104 * max(0.62, size) * t ** 0.72;
-      const fade = (1 - smooth(0.25, 1, age / RIPPLE)) * smooth(0, 0.15, t) * (1 - n * 0.11);
-      const steps = ceil((2 * PI * max(4, r)) / 1.8);
-      for (let q = 0; q < steps; q++) {
-        const lift = lifts[n * 120 + floor((q / steps) * 120)];
-        const v = 0.9 * fade * smooth(0.28, 0.48, lift);
-        if (v < 0.06) continue;
-        const [ox, oy] = [cos((q / steps) * 2 * PI), sin((q / steps) * 2 * PI)];
-        for (let d = 0; d <= 3.4 * fade * smooth(0.35, 0.8, lift); d += 1.7) {
-          const [px, py] = [floor((x + ox * (r - d)) * sx), floor((y + oy * (r - d)) * sy)];
-          if (px < 0 || py < 0 || px >= wide - 1 || py >= high) continue;
-          const at = py * wide + px;
-          if (ink[at] < v) ink[at] = v;
-          if (ink[at + 1] < v) ink[at + 1] = v;
-        }
-      }
+    drawSplashes();
+    for (const { x, y, angle, age, size: left } of swim.prey) if (age >= 0) {
+      // 落水先沉下去、被水壓扁一點，再浮上來游
+      const sunk = left < 1 ? 0 : smooth(0, 0.12, age) * (1 - smooth(0.25, 0.7, age));
+      drawFish(x, y, angle, 28 * max(0.62, size) * (0.35 + 0.65 * left) * (1 - 0.22 * sunk), 0.95 - 0.5 * sunk, time * (left < 1 ? 3 : 14));
     }
-    for (const { x, y, angle, age, size: left } of swim.prey) if (age >= 0) drawFish(x, y, angle, 28 * max(0.62, size) * (0.35 + 0.65 * left) * (1 + 0.25 * (1 - smooth(0, 0.3, age))), 0.95, time * (left < 1 ? 3 : 14));
-    // 身影落在底下的水裡，先畫完影子再畫兩頭主角
-    shadow.fill(0);
     const heroes = sharks.filter(({ near }) => near);
-    // 每隻身邊都暈開一圈淡墨，遠的更淡
-    for (const { near, shown, spine, strength, swimmer } of sharks) {
-      const { length } = swimmer.orbit;
-      for (let i = 0; i < NODES; i += 3) {
-        const r = length * 0.12 * sin(PI * min(1, (i / NODES) * 0.86 + 0.14));
-        const [x, y] = [(spine.x[i] + 0.018 * length) / tile[0], (spine.y[i] + 0.026 * length) / tile[1]];
-        const tone = near ? 0.1 : 0.1 * strength * shown;
-        for (let row = max(0, floor(y - r / tile[1])); row <= min(rows - 1, y + r / tile[1]); row++) for (let column = max(0, floor(x - r / tile[0])); column <= min(columns - 1, x + r / tile[0]); column++) shadow[row * columns + column] = tone;
-      }
-    }
+    drawWakes();
     if (!press) {
       blur(shadow, 3, 2);
       blur(shadow, 2, 1);
     }
-    for (const { swimmer, thread } of heroes) sweep(swimmer, 1, thread);
+    for (const shark of heroes) sweep(shark.swimmer, 1, shark);
     for (const { print, spine, stain } of heroes) stamp(print, spine, 1, 0.03, stain);
-    // 剛咬完還壓在字上的身體，墨化開一點，透得出底下的字
-    mist.glow(ink);
-    // 還在空中的小魚：離眼睛近所以大，一邊翻身一邊變小落向水面，影子在落點等牠
-    for (const { x, y, fromX, fromY, angle, age } of swim.prey) if (age < 0) {
-      const t = 1 + age / FLIGHT;
-      const long = 28 * max(0.62, size) * (1.25 + 1.9 * (1 - t) ** 0.9);
-      const lift = sin(t * PI) * 46 * size;
-      dab(ink, x, y, (5 + 9 * t) * max(0.62, size), 0.34 * t);
-      drawFish(fromX + (x - fromX) * t, fromY + (y - fromY) * t - lift, angle + (1 - t) * 7, long, 0.95 * smooth(0, 0.18, t), time * 26);
-    }
+    // 紅字底下的墨退淡，字才讀得出來
+    mist.clear(ink);
+    drawFlights(time);
     for (const { x, y, size: r, age, life, red: bloody } of swim.specks) {
       const v = 0.95 * (1 - smooth(0.35, 1, age / life));
       if (bloody) {
@@ -512,9 +648,10 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
     blur(halo, 3, 2);
     spareRed.set(redCells);
     blur(spareRed, 2, 1);
-    for (let at = 0; at < count; at++) {
-      const v = min(0.62, ((cells[at] && cells[at] ** 1.6 * 0.4) + halo[at] * 0.12 + shadow[at]) * wash);
-      const b = min(0.5, spareRed[at] * 0.42);
+    for (let row = 0, at = 0; row < rows; row++) for (let column = 0; column < columns; column++, at++) {
+      const spot = (((row * th) & (GRAIN - 1)) * GRAIN + ((column * tw) & (GRAIN - 1))) * 4 + 2;
+      const v = soak(cells[at] && cells[at] ** 2, halo[at], shadow[at], fibre.data[spot] / 255) * wash;
+      const b = min(0.5, spareRed[at] * 0.45);
       const keep = 1 - v;
       const from = at * 4;
       washData.data[from] = (paper[0] * keep + ir * (1 - keep)) * (1 - b) + rr * b;
@@ -526,56 +663,38 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
   }
 
   // ---- 左下角的印章 ----
-  /** 也是用字元拼的，只是字小一號；「丹」留白，邊緣缺幾塊像拓印沒蓋滿。只畫一次 */
-  const [sealAcross, sealDown] = [24, 14];
-  const [grainX, grainY] = [round((small ? 3 : 4) * ratio), round((small ? 5 : 7) * ratio)];
+  /** 白文印：紅底、「丹」和一圈細框留白，邊角磨損，右下蓋得輕。只畫一次 */
   function makeSeal(day: boolean) {
-    const paint = paintOf(day);
-    const seal = new OffscreenCanvas(sealAcross * grainX, sealDown * grainY);
-    const [w, h] = [seal.width, seal.height];
-    const plate = new OffscreenCanvas(w, h);
-    const carve = plate.getContext('2d', { willReadFrequently: true })!;
+    const [w, h] = [grain[0] * 24, grain[1] * 14];
+    const shape = new OffscreenCanvas(w, h);
+    const carve = shape.getContext('2d', { willReadFrequently: true })!;
+    const inset = w * 0.02;
     carve.beginPath();
-    carve.roundRect(0, 0, w, h, h * 0.12);
+    carve.roundRect(inset, inset, w - inset * 2, h - inset * 2, w * 0.07);
     carve.fill();
     carve.globalCompositeOperation = 'destination-out';
-    carve.font = `bold ${h * 0.86}px DFKai-SB, BiauKai, 'Kaiti TC', STKaiti, serif`;
-    carve.textAlign = 'center';
-    carve.textBaseline = 'middle';
-    carve.fillText('丹', w / 2, h * 0.53);
-    const { data } = carve.getImageData(0, 0, w, h);
-    const print = seal.getContext('2d')!;
-    fit(print, grainX);
-    print.font = `bold ${print.font}`;
-    for (let row = 0; row < sealDown; row++) for (let column = 0; column < sealAcross; column++) {
-      const shape = Array.from({ length: 6 }, (_, n) => {
-        let [sum, all] = [0, 0];
-        for (let y = floor((row + (n >> 1) / 3) * grainY); y < (row + ((n >> 1) + 1) / 3) * grainY; y++) for (let x = floor((column + (n & 1) / 2) * grainX); x < (column + ((n & 1) + 1) / 2) * grainX; x++) {
-          sum += data[(min(h - 1, y) * w + min(w - 1, x)) * 4 + 3] / 255;
-          all++;
-        }
-        return sum / all;
-      });
-      const rim = row === 0 || column === 0 || row === sealDown - 1 || column === sealAcross - 1;
-      const at = row * sealAcross + column;
-      if (speckle(at, 1) < (rim ? 0.17 : 0.015)) continue;
-      const solid = shape.reduce((sum, v) => sum + v, 0) / 6;
-      // 蓋章的力道不勻：左上壓得實、印泥厚，右下輕，中間也有一塊一塊的深淺
-      const weight = clamp(0.62 + 0.5 * (cloudy(column / 7 + 3, row / 4.5, 4.4, 3) - 0.5) * 3.2 + 0.22 * (0.5 - (column / sealAcross + row / sealDown) / 2), 0.12, 1);
-      // 底下一層印泥
-      print.fillStyle = `rgb(${paint.red.join(' ')} / ${(0.24 + 0.62 * weight) * solid})`;
-      print.fillRect(column * grainX, row * grainY, grainX, grainY);
-      const glyph = pick(shape.map((v) => min(1, v * (0.5 + 0.42 * weight + 0.12 * speckle(at, 2)))));
-      // 字和印泥差一點深淺，才看得出是字拼的：白天更深，夜晚更亮
-      print.fillStyle = `rgb(${paint.red.map((v) => round(day ? v * (0.92 - 0.2 * weight) : min(255, v * 1.16 + 14))).join(' ')} / ${0.7 + 0.3 * weight})`;
-      print.fillText(glyph, (column + 0.5) * grainX, (row + 0.52) * grainY);
-    }
-    return seal;
+    carve.lineWidth = w * 0.026;
+    carve.beginPath();
+    carve.roundRect(w * 0.095, h * 0.095, w * 0.81, h * 0.81, w * 0.03);
+    carve.stroke();
+    carve.translate(w / 2, h / 2);
+    carve.scale((h * 0.74) / 1000, (h * 0.74) / 1000);
+    carve.fill(new Path2D(STROKES.丹));
+    // 石頭的崩口多半在邊上，中間只有零星幾點
+    wear(shape, ratio, 3.7, (x, y) => {
+      const rim = 1 - smooth(0, 0.16, min(x, y, w / ratio - x, h / ratio - y) / (w / ratio));
+      return 1 - smooth(0.86 - 0.24 * rim, 0.93 - 0.24 * rim, noise(x / 4.2 + 9, y / 4.2, 1.9));
+    });
+    const { paste, letters } = engrave({ shape, grain, red: paintOf(day).red, day, pick, bleed: 0, weight: (x, y) => 0.84 + 1.5 * (cloudy(x * 3.4 + 3, y * 3.1, 4.4, 3) - 0.5) + 0.36 * (0.5 - (x + y) / 2) });
+    paste.getContext('2d')!.globalCompositeOperation = 'source-over';
+    paste.getContext('2d')!.drawImage(letters, 0, 0);
+    return paste;
   }
   const seal = makeSeal(day);
 
   const sealAt: [number, number] = [round((small ? 18 : 72) * ratio), round((height - (small ? 154 : 150)) * ratio)];
-  const press = await makePress({ columns, rows, tile: [tw, th], wide, high, mixes: MIXES, shades: SHADES, shapes, font: pen.font, sealAt }, { ...paint, colours: mixes, tooth, seal });
+  const fibre = makeGrain(ratio);
+  const press = await makePress({ grain: fibre, sticker: mist.side, stray: 34 * max(0.6, size) * ratio, columns, rows, tile: [tw, th], wide, high, mixes: MIXES, shades: SHADES, shapes, font: pen.font, sealAt }, { ...paint, colours: mixes, tooth, seal });
   /** 深淺兩套紙和顏色，換色時直接換上去 */
   const wardrobe = new Map<boolean, Promise<() => void>>();
   if (press) wardrobe.set(day, Promise.resolve(press.tailor({ ...paint, colours: mixes, tooth, seal })));
@@ -588,7 +707,6 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
     next.catch(() => wardrobe.delete(day));
     return next;
   }
-  let worn = day;
   if (!press) {
     const { font } = pen;
     glyphs = new OffscreenCanvas(columns * tw, rows * th);
@@ -602,7 +720,7 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
     style: { dark: true, lift: 0, paper: () => 1, ink: [1, 0] },
     look: () => null,
     whole: true,
-    take: press && (() => press.take()),
+    take: press && (() => press.take(mist.sheets())),
     foresee: press && (() => { if (wardrobe.size < 2) prepare(!day).catch(() => {}); }),
     dress: press && (async (order) => {
       const wear = await prepare(order.day);
@@ -610,6 +728,8 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
         wear();
         if (order.day === worn) return;
         worn = order.day;
+        waterAt = -1;
+        mist.recolour(paintOf(worn).red, paintOf(worn).ink, worn);
         for (const shark of sharks) if (!shark.near) shark.strength *= worn ? 1 / NIGHT : NIGHT;
       };
     }),
@@ -635,6 +755,7 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
       page.imageSmoothingQuality = 'medium';
       page.drawImage(washSheet, 0, 0, columns * tw, rows * th);
       page.drawImage(glyphs, 0, 0);
+      for (const { sheet, left, top } of mist.sheets()) page.drawImage(sheet, left, top);
       page.drawImage(tooth, 0, 0);
       page.drawImage(seal, ...sealAt);
     },

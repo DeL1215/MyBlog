@@ -2,11 +2,13 @@
  * 用顯示卡把墨和朱紅印成字。處理器只交出濃度圖，挑字、暈染、疊紙都在這裡一次做完。
  * 畫出來和 worker.ts 裡處理器的畫法一樣；沒有顯示卡、或顯示卡中途不能用時，就換回那一種。
  *
- * 分四步：每格量濃淡並挑字 → 暈開 → 算出底色 → 底色、字、紙、印章疊成一張。
+ * 分四步：每格量濃淡並挑字 → 暈開 → 收成一張小圖 → 墨順著紙紋滲開，再疊上字、紙、印章。
  */
 import type { Rgb } from '../ascii/noise';
 import { HEAD, LAY, makeAtlas, openGpu, refuse, unit } from '../ascii/gpu';
 import { GLYPHS } from '../ascii/print';
+import type { Sticker } from './mist';
+import { GRAIN, SOAK } from './soak';
 
 const { max } = Math;
 
@@ -22,6 +24,10 @@ export interface Sheet {
   shapes: number[][];
   font: string;
   sealAt: [number, number];
+  /** 紙哪裡會吃墨，和墨最多往旁邊偏幾像素 */
+  grain: ImageData; stray: number;
+  /** 一張朱紅的字多大 */
+  sticker: number[];
 }
 /** 跟深淺色有關的東西，換色時整套換掉 */
 export interface Dress {
@@ -33,7 +39,7 @@ export interface Dress {
 export interface Press {
   /** 把一套送進顯示卡，回傳「換上去」的動作 */
   tailor(dress: Dress): () => void;
-  draw(ink: Float32Array, red: Float32Array, shadow: Float32Array): void; take(): ImageBitmap | undefined;
+  draw(ink: Float32Array, red: Float32Array, shadow: Float32Array): void; take(stickers: Sticker[]): ImageBitmap | undefined;
 }
 
 /** 和處理器那邊同一套規則：六個位置的濃淡拉開對比，找最像的字 */
@@ -56,7 +62,7 @@ void main() {
     dark = max(dark, parts[k]); sum += parts[k];
     blood = max(blood, reds[k]); bloodSum += reds[k];
   }
-  float under = texelFetch(shadow, cell, 0).r * 4.;
+  float under = texelFetch(shadow, cell, 0).r;
   mark = vec4(0.);
   if (peak <= .05 && blood == 0.) { tone = vec4(0., 0., under, 1.); return; }
   tone = vec4(sum / 6., bloodSum / 6., under, 1.);
@@ -92,25 +98,28 @@ void main() {
   result = vec4(sum / vec3(reach * 2 + 1), 1.);
 }`;
 
-const WASH = `${HEAD}
-uniform sampler2D tone, soft; uniform vec3 paper, ink, red; uniform float wash;
+/** 把濃淡、暈開的墨、淡墨、朱紅收成一張小圖，最後一步放大來用 */
+const GATHER = `${HEAD}
+uniform sampler2D tone, soft;
 out vec4 result;
 void main() {
   ivec2 cell = ivec2(gl_FragCoord.xy);
-  float here = texelFetch(tone, cell, 0).r;
-  vec3 far = texelFetch(soft, cell, 0).rgb;
-  float v = min(.62, (pow(here, 1.6) * .4 + far.r * .12 + far.b / 4.) * wash);
-  result = vec4(mix(mix(paper, ink, v), red, min(.5, far.g * .42)), 1.);
+  result = vec4(pow(texelFetch(tone, cell, 0).r, 2.), texelFetch(soft, cell, 0).rbg);
 }`;
 
 const printShader = (mixes: number, shades: number) => `${HEAD}
-uniform sampler2D mark, base, atlas, tooth, seal;
+uniform sampler2D mark, base, atlas, tooth, seal, grain;
+uniform vec3 paper, ink, red; uniform float wash, stray;
 uniform ivec2 page, tile, sealAt; uniform vec3 colours[${mixes}];
 out vec4 result;
-${LAY}
+${LAY}${SOAK}
 void main() {
   ivec2 at = ivec2(int(gl_FragCoord.x), page.y - 1 - int(gl_FragCoord.y));
-  vec3 colour = texture(base, (vec2(at) + .5) / vec2(page)).rgb;
+  vec3 fibre = texelFetch(grain, at & ${GRAIN - 1}, 0).rgb;
+  vec2 off = (fibre.rg - .5) * stray;
+  vec4 far = texture(base, (vec2(at) + .5 + off) / vec2(page));
+  float core = texture(base, (vec2(at) + .5 + off * .3) / vec2(page)).r;
+  vec3 colour = mix(mix(paper, ink, soak(core, far.g, far.b, fibre.b) * wash), red, min(.5, far.a * (.3 + .3 * fibre.b)));
   ivec2 cell = at / tile;
   ivec4 word = ivec4(texelFetch(mark, cell, 0) * 255. + .5);
   if (word.r > 0) {
@@ -119,6 +128,16 @@ void main() {
   }
   colour = lay(colour, tooth, at);
   result = vec4(lay(colour, seal, at - sealAt), 1.);
+}`;
+
+/** 把一張字貼上去，再蓋上紙的紋路 */
+const STICK = `${HEAD}
+uniform sampler2D sheet, tooth; uniform ivec2 page, from;
+out vec4 result;
+void main() {
+  ivec2 at = ivec2(int(gl_FragCoord.x), page.y - 1 - int(gl_FragCoord.y));
+  vec4 word = texelFetch(sheet, at - from, 0), over = texelFetch(tooth, at, 0);
+  result = vec4(word.rgb * (1. - over.a) + over.rgb * word.a, word.a);
 }`;
 
 export async function makePress(sheet: Sheet, first: Dress): Promise<Press | undefined> {
@@ -137,26 +156,32 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
     const picking = await program(pickShader(GLYPHS.length, mixes, shades), { ink: inkMap, red: redMap, shadow: shadowMap });
     gl.uniform3fv(picking.at('shapes'), shapes.flat());
     const blurring = await program(BLUR, {});
-    const washing = await program(WASH, { tone, soft });
-    const printing = await program(printShader(mixes, shades), { mark, base });
+    const gathering = await program(GATHER, { tone, soft });
+    const printing = await program(printShader(mixes, shades), { mark, base, grain: picture(sheet.grain) });
+    gl.uniform1f(printing.at('stray'), sheet.stray);
     gl.uniform2i(printing.at('page'), pageW, pageH);
     gl.uniform2i(printing.at('tile'), tw, th);
     gl.uniform2i(printing.at('sealAt'), ...sheet.sealAt);
+    const label = texture(sheet.sticker[0], sheet.sticker[1], gl.RGBA8);
+    const sticking = await program(STICK, { sheet: label });
+    gl.uniform2i(sticking.at('page'), pageW, pageH);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const [from, way, reach] = ['from', 'way', 'reach'].map(blurring.at);
 
     const tailor = (dress: Dress) => {
       const sheets = { atlas: picture(makeAtlas(GLYPHS, [tw, th], sheet.font, dress.ink)), tooth: picture(dress.tooth), seal: picture(dress.seal) };
       return () => {
-        gl.useProgram(washing.made);
-        for (const name of ['paper', 'ink', 'red'] as const) gl.uniform3fv(washing.at(name), unit(dress[name]));
-        gl.uniform1f(washing.at('wash'), dress.wash);
         gl.useProgram(printing.made);
+        for (const name of ['paper', 'ink', 'red'] as const) gl.uniform3fv(printing.at(name), unit(dress[name]));
+        gl.uniform1f(printing.at('wash'), dress.wash);
         gl.uniform3fv(printing.at('colours'), dress.colours.flatMap(unit));
         for (const [name, { unit: slot }] of Object.entries(sheets)) gl.uniform1i(printing.at(name), slot);
+        gl.useProgram(sticking.made);
+        gl.uniform1i(sticking.at('tooth'), sheets.tooth.unit);
       };
     };
     tailor(first)();
-    await gpu.rehearse([picking, toPick], [blurring, toSpare], [washing, toBase], [printing, null]);
+    await gpu.rehearse([picking, toPick], [blurring, toSpare], [gathering, toBase], [printing, null], [sticking, null]);
     if (gl.getError()) throw new Error('webgl');
     return {
       tailor,
@@ -165,7 +190,7 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
         upload(redMap, gl.RED, red);
         upload(shadowMap, gl.RED, shadow);
       },
-      take() {
+      take(stickers) {
         gl.viewport(0, 0, columns, rows);
         gl.useProgram(picking.made);
         fill(toPick);
@@ -181,11 +206,22 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
           gl.uniform3iv(reach, y);
           fill(toSoft);
         }
-        gl.useProgram(washing.made);
+        gl.useProgram(gathering.made);
         fill(toBase);
         gl.viewport(0, 0, pageW, pageH);
         gl.useProgram(printing.made);
         fill(null);
+        if (stickers.length) {
+          gl.useProgram(sticking.made);
+          gl.enable(gl.BLEND);
+          for (const { sheet, left, top } of stickers) {
+            gpu.repaint(label, sheet);
+            gl.uniform2i(sticking.at('from'), left, top);
+            gl.viewport(left, pageH - top - sheet.height, sheet.width, sheet.height);
+            fill(null);
+          }
+          gl.disable(gl.BLEND);
+        }
         return gpu.take();
       },
     };

@@ -23,15 +23,17 @@ interface Threat { x: number; y: number; reach: number }
 
 /** 從畫面外排好一小群；route 是牠們大致要走的線 */
 export function makeShoal(count: number, scale: number, body: number, way: number, from: number, route: (x: number) => number, seed: number): Minnow[] {
+  // 魚多就排得長、排得寬一點
+  const room = Math.sqrt(count / 11);
   return Array.from({ length: count }, (_, n) => {
     const luck = (k: number) => speckle(seed * 31 + n, 90 + k);
     // 前後拉長、兩頭收尖的一群
     const along = (n + luck(0)) / count - 0.5;
-    const x = from - way * (along + 0.5) * 210 * scale;
+    const x = from - way * (along + 0.5) * 210 * scale * room;
     return {
-      x, y: route(from) + (luck(1) - 0.5) * 120 * scale * (1 - 2.6 * along * along),
+      x, y: route(from) + (luck(1) - 0.5) * 120 * scale * room * (1 - 2.6 * along * along),
       angle: way > 0 ? 0 : PI, speed: 70 * scale, turn: 0, effort: 0, beat: luck(2) * 6, kick: luck(3) * 0.6 - 0.4,
-      long: body * (0.86 + 0.2 * luck(4)), seed: seed * 7 + n * 3.7,
+      long: body * (0.62 + 0.62 * luck(4) ** 1.4), seed: seed * 7 + n * 3.7,
     };
   });
 }

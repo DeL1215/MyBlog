@@ -403,13 +403,15 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
   /** 場景打開前會先游一段，從打開那一刻起算，八秒後來第一群 */
   const opened = swim.clock() + 8 - ROUND;
   const school: { x: number; y: number }[] = [];
+  /** 每次打開都從不同的一群開始 */
+  const visit = floor(Math.random() * 256);
   let shoal: Minnow[] = [];
   let shoalTurn = 0;
   function drawSchool(time: number, seconds: number) {
     school.length = 0;
     const turn = floor((time - opened) / ROUND);
     if (turn < 1) return;
-    const luck = (k: number) => speckle(turn, 60 + k);
+    const luck = (k: number) => speckle(turn + visit, 60 + k);
     const scale = max(0.62, size);
     const way = luck(1) < 0.5 ? -1 : 1;
     // 走中間那片留白，路線微微彎
@@ -422,7 +424,7 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
       const door = way > 0 ? 0 : width;
       if (threats.some(({ x, y, reach }) => hypot(x - door, y - route(door)) < reach * 1.5)) return;
       shoalTurn = turn;
-      shoal = makeShoal((small ? 7 : 10) + floor(luck(3) * 4), scale, fryLong, way, way > 0 ? -50 * scale : width + 50 * scale, route, turn);
+      shoal = makeShoal((small ? 4 : 5) + floor(luck(3) * (small ? 8 : 14)), scale, fryLong, way, way > 0 ? -50 * scale : width + 50 * scale, route, turn + visit);
     }
     if (!shoal.length) return;
     if (seconds) {
@@ -432,7 +434,7 @@ serve(async ({ width, height, day, ratio }): Promise<Stage> => {
     }
     for (const fish of shoal) {
       const { x, y, angle, long, effort, beat, seed } = fish;
-      placeFry({ x, y, angle, long, lean: (sin(4 - beat) * (0.05 + 0.13 * effort) + (curl(fish) * long) / 2) / SWAY, alpha: 0.64 + 0.1 * speckle(seed & 255, 54) });
+      placeFry({ x, y, angle, long, lean: (sin(4 - beat) * (0.05 + 0.13 * effort) + (curl(fish) * long) / 2) / SWAY, alpha: 0.5 + 0.1 * speckle(seed & 255, 54) });
       school.push({ x: x - cos(angle) * long * 0.4, y: y - sin(angle) * long * 0.4 });
     }
   }

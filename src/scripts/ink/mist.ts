@@ -60,7 +60,7 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
     driftY[at] = (-(eddy(x + 4, y) - eddy(x - 4, y)) / 8) * 11 * size;
   }
   /** 一個字多大 */
-  const edge = max(42, 112 * size);
+  const edge = max(33, 78 * size);
   const words: Word[] = [];
   let bag: (typeof WORDS)[number][] = [];
   let box: [number, number, number, number] | undefined;

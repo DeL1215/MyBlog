@@ -7,6 +7,7 @@
 import type { Rgb } from '../ascii/noise';
 import { HEAD, LAY, makeAtlas, openGpu, refuse, unit } from '../ascii/gpu';
 import { GLYPHS } from '../ascii/print';
+import type { Stamp } from './fry';
 import type { Sticker } from './mist';
 import { GRAIN, SOAK } from './soak';
 
@@ -35,11 +36,13 @@ export interface Dress {
   /** 墨到朱紅每一階的顏色 */
   colours: Rgb[];
   tooth: OffscreenCanvas | ImageBitmap; seal: OffscreenCanvas;
+  /** 小魚的各種姿勢 */
+  fry: OffscreenCanvas;
 }
 export interface Press {
   /** 把一套送進顯示卡，回傳「換上去」的動作 */
   tailor(dress: Dress): () => void;
-  draw(ink: Float32Array, red: Float32Array, shadow: Float32Array): void; take(stickers: Sticker[]): ImageBitmap | undefined;
+  draw(ink: Float32Array, red: Float32Array, shadow: Float32Array): void; take(stickers: Sticker[], fish: Stamp[]): ImageBitmap | undefined;
 }
 
 /** 和處理器那邊同一套規則：六個位置的濃淡拉開對比，找最像的字 */
@@ -140,10 +143,21 @@ void main() {
   result = vec4(word.rgb * (1. - over.a) + over.rgb * word.a, word.a);
 }`;
 
+/** 貼一尾小魚：從大張挑一格，放到要的大小 */
+const SWIM = `${HEAD}
+uniform sampler2D fry, tooth; uniform ivec2 page; uniform vec3 from, to; uniform float alpha;
+out vec4 result;
+void main() {
+  vec2 at = vec2(gl_FragCoord.x, float(page.y) - gl_FragCoord.y), on = (at - to.xy) / to.z;
+  if (any(lessThan(on, vec2(.01))) || any(greaterThan(on, vec2(.99)))) discard;
+  vec4 fish = texture(fry, (from.xy + on * from.z) / vec2(textureSize(fry, 0))) * alpha, over = texelFetch(tooth, ivec2(at), 0);
+  result = vec4(fish.rgb * (1. - over.a) + over.rgb * fish.a, fish.a);
+}`;
+
 export async function makePress(sheet: Sheet, first: Dress): Promise<Press | undefined> {
   const { columns, rows, tile: [tw, th], wide, high, mixes, shades, shapes } = sheet;
   const [pageW, pageH] = [columns * tw, rows * th];
-  const gpu = openGpu(pageW, pageH, max(wide, high, GLYPHS.length * tw));
+  const gpu = openGpu(pageW, pageH, max(wide, high, GLYPHS.length * tw, first.fry.width));
   if (!gpu) return;
   const { gl, texture, picture, frame, program, upload, fill } = gpu;
 
@@ -165,11 +179,16 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
     const label = texture(sheet.sticker[0], sheet.sticker[1], gl.RGBA8);
     const sticking = await program(STICK, { sheet: label });
     gl.uniform2i(sticking.at('page'), pageW, pageH);
+    const swimming = await program(SWIM, {});
+    gl.uniform2i(swimming.at('page'), pageW, pageH);
+    const [cut, put, faint] = ['from', 'to', 'alpha'].map(swimming.at);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const [from, way, reach] = ['from', 'way', 'reach'].map(blurring.at);
 
     const tailor = (dress: Dress) => {
       const sheets = { atlas: picture(makeAtlas(GLYPHS, [tw, th], sheet.font, dress.ink)), tooth: picture(dress.tooth), seal: picture(dress.seal) };
+      const fry = picture(dress.fry);
+      for (const name of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, name, gl.LINEAR);
       return () => {
         gl.useProgram(printing.made);
         for (const name of ['paper', 'ink', 'red'] as const) gl.uniform3fv(printing.at(name), unit(dress[name]));
@@ -178,10 +197,13 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
         for (const [name, { unit: slot }] of Object.entries(sheets)) gl.uniform1i(printing.at(name), slot);
         gl.useProgram(sticking.made);
         gl.uniform1i(sticking.at('tooth'), sheets.tooth.unit);
+        gl.useProgram(swimming.made);
+        gl.uniform1i(swimming.at('tooth'), sheets.tooth.unit);
+        gl.uniform1i(swimming.at('fry'), fry.unit);
       };
     };
     tailor(first)();
-    await gpu.rehearse([picking, toPick], [blurring, toSpare], [gathering, toBase], [printing, null], [sticking, null]);
+    await gpu.rehearse([picking, toPick], [blurring, toSpare], [gathering, toBase], [printing, null], [sticking, null], [swimming, null]);
     if (gl.getError()) throw new Error('webgl');
     return {
       tailor,
@@ -190,7 +212,7 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
         upload(redMap, gl.RED, red);
         upload(shadowMap, gl.RED, shadow);
       },
-      take(stickers) {
+      take(stickers, fish) {
         gl.viewport(0, 0, columns, rows);
         gl.useProgram(picking.made);
         fill(toPick);
@@ -211,6 +233,19 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
         gl.viewport(0, 0, pageW, pageH);
         gl.useProgram(printing.made);
         fill(null);
+        if (fish.length) {
+          gl.useProgram(swimming.made);
+          gl.enable(gl.BLEND);
+          for (const { from, to, alpha } of fish) {
+            const [left, top, size] = [Math.floor(to[0]), Math.floor(to[1]), Math.ceil(to[2]) + 1];
+            gl.uniform3f(cut, ...from);
+            gl.uniform3f(put, ...to);
+            gl.uniform1f(faint, alpha);
+            gl.viewport(left, pageH - top - size, size, size);
+            fill(null);
+          }
+          gl.disable(gl.BLEND);
+        }
         if (stickers.length) {
           gl.useProgram(sticking.made);
           gl.enable(gl.BLEND);

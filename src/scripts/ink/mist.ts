@@ -34,7 +34,7 @@ interface Word {
 /** 小魚死掉時隨機浮出的字；用小字元寫，筆畫多一點也看得懂 */
 const WORDS = ['死', '亡', '歿', '滅', '吞'] as const;
 /** 字完整浮出來後停幾秒，散開的水流持續多久 */
-const [HOLD, BLOOM] = [2.8, 7];
+const [HOLD, BLOOM] = [1.2, 7];
 const SOAK = 0.32;
 /** 一個字元從鬆開到看不見要幾秒 */
 const MELT = 1.1;
@@ -60,7 +60,7 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
     driftY[at] = (-(eddy(x + 4, y) - eddy(x - 4, y)) / 8) * 11 * size;
   }
   /** 一個字多大 */
-  const edge = max(60, 112 * size);
+  const edge = max(42, 112 * size);
   const words: Word[] = [];
   let bag: (typeof WORDS)[number][] = [];
   let box: [number, number, number, number] | undefined;
@@ -99,7 +99,7 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
     const field = () => new Float32Array(across * down);
     const [delay, melt, driftX, driftY] = [field(), field(), field(), field()];
     // 散開從右下的收筆開始，往起筆的地方退
-    const when = (u: number, v: number) => (1 - (u + v) / 2) * 1.5 + noise(u * 6, v * 6, seed + 2) * 1.6;
+    const when = (u: number, v: number) => (1 - (u + v) / 2) * 1.1 + noise(u * 6, v * 6, seed + 2) * 1.2;
     for (let j = 0, at = 0; j < down; j++) for (let i = 0; i < across; i++, at++) {
       const [u, v] = [(i + 0.5) / across, (j + 0.5) / down];
       const far = hypot(left + (u * w) / ratio - fromX, top + (v * h) / ratio - fromY) - hypot(cx - fromX, cy - fromY);
@@ -287,7 +287,7 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
           grow(max(1, (word.x - edge * 0.75) / stepX), max(1, (word.y - edge * 0.75) / stepY), min(wide - 2, (word.x + edge * 0.75) / stepX), min(high - 2, (word.y + edge * 0.75) / stepY));
         }
         // 停著不動的時候不用重畫
-        if (word.ripe < HOLD + 4.5 && (word.age < 1.7 || loose > 0)) show(word, time);
+        if (word.ripe < HOLD + 3.5 && (word.age < 1.7 || loose > 0)) show(word, time);
         if (word.ripe > HOLD + BLOOM) words.splice(n, 1);
       }
     },
@@ -297,7 +297,7 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
       return i < 0 || j < 0 || i >= wide || j >= high ? 0 : 1 - exp(-mist[j * wide + i]);
     },
     /** 現在還看得到的字，和要擺在畫面的哪裡（實際像素） */
-    sheets: () => words.filter(({ ripe }) => ripe < HOLD + 4.5).map(({ view, x, y }): Sticker => ({ sheet: view, left: round(x * script.ratio - side[0] / 2), top: round(y * script.ratio - side[1] / 2) })),
+    sheets: () => words.filter(({ ripe }) => ripe < HOLD + 3.5).map(({ view, x, y }): Sticker => ({ sheet: view, left: round(x * script.ratio - side[0] / 2), top: round(y * script.ratio - side[1] / 2) })),
     /** 字底下的墨退淡；字散了墨再慢慢回來。墨的格子比霧細一倍 */
     clear(ink: Float32Array) {
       for (const { age, ripe, under } of words) {

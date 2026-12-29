@@ -5,7 +5,7 @@ import { startBattle } from './battle';
 import { makeBrush } from './brush';
 import { makeForge, type Dress, type Letter, type Look } from './forge';
 import { loadGlobes } from './globe';
-import { blow, paintScene, type Scene } from './sky';
+import { blow, lay, paintScene, type Scene } from './sky';
 
 const SIGN = [...'STARK SOLU'];
 /** 抬頭看天空的人 */
@@ -19,14 +19,24 @@ const shapes = measureGlyphs();
 
 const globes = new Map<string, Promise<ImageData>>();
 serve(async (order) => {
-  const { width, height, source, ratio } = order;
+  const { width, height, source, ratio, rush } = order;
   const loading = globes.get(source) ?? loadGlobes(source);
   globes.set(source, loading);
+  const layout = lay(width, height, order.day);
+  const { small, cell, columns, rows } = layout;
+  const [w, h] = cell;
+  // 白天的字比底色深，夜晚的字比底色亮
+  const styleOf = (day: boolean): Stage['style'] => (day ? { dark: true, lift: 0.16, paper: () => 1, ink: [0.64, 0] } : { dark: false, lift: 0, paper: (light) => (light > 0.75 ? 0.8 : 0.46), ink: [1.42, 10] });
+  // 地表圖還在下載、底圖還沒畫，顯示卡的程式先送去編
+  const tile: Tile = { width: round(w * ratio), height: round(h * ratio), ratio };
+  const sign = new OffscreenCanvas(tile.width * SIGN.length, tile.height);
+  const signPen = sign.getContext('2d')!;
+  fit(signPen, tile.width);
+  let dressed!: (dress: Dress) => void;
+  const forging = makeForge({ tile: [tile.width, tile.height], font: signPen.font, shapes, letters: SIGN.length }, { scene: layout, style: styleOf(order.day) }, new Promise((done) => { dressed = done; }), rush);
   const map = await loading.catch((error) => { globes.delete(source); throw error; });
   /** 換深淺色時 scene 會整個換掉 */
   let scene = paintScene(width, height, order.day, map);
-  const { small, cell, columns, rows } = scene;
-  const [w, h] = cell;
   let [breeze, blown] = [0, 0];
   blow(scene);
 
@@ -68,14 +78,7 @@ serve(async (order) => {
     return letters;
   }
 
-  // 白天的字比底色深，夜晚的字比底色亮
-  const styleOf = (day: boolean): Stage['style'] => (day ? { dark: true, lift: 0.16, paper: () => 1, ink: [0.64, 0] } : { dark: false, lift: 0, paper: (light) => (light > 0.75 ? 0.8 : 0.46), ink: [1.42, 10] });
-
   // ---- 顯示卡：人和船上的字先畫成小圖，其他都交給它 ----
-  const tile: Tile = { width: round(w * ratio), height: round(h * ratio), ratio };
-  const sign = new OffscreenCanvas(tile.width * SIGN.length, tile.height);
-  const signPen = sign.getContext('2d')!;
-  fit(signPen, tile.width);
   function outfit(scene: Scene): Dress {
     const { day, person } = scene;
     SIGN.forEach((_, i) => drawLetter(signPen, i, i, 0, tile, day));
@@ -89,7 +92,8 @@ serve(async (order) => {
     }
     return { scene, style: styleOf(day), sign, person: figure, personAt };
   }
-  const forge = await makeForge({ tile: [tile.width, tile.height], font: signPen.font, shapes, letters: SIGN.length }, outfit(scene));
+  dressed(outfit(scene));
+  const forge = await forging;
 
   // ---- 深淺兩套底圖，換色時直接換上去 ----
   interface Worn { scene: Scene; look: Look }

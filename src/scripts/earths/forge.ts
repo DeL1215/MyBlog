@@ -8,7 +8,7 @@ import { HEAD, LAY, makeAtlas, openGpu, refuse, type Gpu, type Texture } from '.
 import { noiseTable, type Rgb } from '../ascii/noise';
 import { GLYPHS, sampleSpots, type Mark, type Stage } from '../ascii/print';
 import { HEAL, scorchSize, type Brush, type Crack } from './brush';
-import type { Scene } from './sky';
+import type { Layout, Scene } from './sky';
 
 const { ceil, max } = Math;
 
@@ -54,7 +54,7 @@ const vec = (colour: Rgb) => `vec3(${colour.map((v) => v.toFixed(1)).join()})`;
 const pair = (day: Rgb, night: Rgb) => `(DAY ? ${vec(day)} : ${vec(night)})`;
 
 /** 和 noise.ts、brush.ts 同一套 */
-const COMMON = (scene: Scene) => `
+const COMMON = (scene: Layout) => `
 #define DAY ${scene.day}
 const vec2 PAGE = vec2(${scene.width}., ${scene.height}.);
 const float R = ${scene.radius.toFixed(4)};
@@ -87,14 +87,14 @@ float one(float v) { return clamp(v, 0., 1.); }
 float raise(float v, float by) { return pow(max(v, 0.), by); }
 `;
 /** 白天隔著的空氣和雲；顏色已經乘過透明度 */
-const AIR = ({ air }: Scene) => air ? `
+const AIR = ({ air }: Layout) => air ? `
 uniform sampler2D air;
 vec4 through(vec4 c, vec2 p) {
   vec4 a = texelFetch(air, ivec2(floor(p / vec2(${air.step.map((v) => v.toFixed(2)).join()}))), 0);
   return vec4(c.rgb * a.a + a.rgb * c.a, c.a);
 }` : 'vec4 through(vec4 c, vec2 p) { return c; }';
 
-const itemCorners = (scene: Scene) => `${HEAD}
+const itemCorners = (scene: Layout) => `${HEAD}
 const vec2 PAGE = vec2(${scene.width}., ${scene.height}.);
 layout(location = 0) in vec4 a; layout(location = 1) in vec4 b; layout(location = 2) in vec4 c; layout(location = 3) in vec4 d;
 flat out vec4 A, B, C, D;
@@ -105,7 +105,7 @@ void main() {
   gl_Position = vec4(mix(low, high, vec2(gl_VertexID & 1, gl_VertexID >> 1)) / PAGE * 2. - 1., 0., 1.);
 }`;
 
-const itemShader = (scene: Scene) => `${HEAD}${COMMON(scene)}${AIR(scene)}
+const itemShader = (scene: Layout) => `${HEAD}${COMMON(scene)}${AIR(scene)}
 uniform sampler2D land;
 const vec2 EARTHS[2] = vec2[2](${scene.earths.map(({ x, y }) => `vec2(${x.toFixed(3)}, ${y.toFixed(3)})`).join()});
 flat in vec4 A, B, C, D;
@@ -208,7 +208,7 @@ void main() {
 }`;
 
 /** 裂縫是一個一個像素點上去的；at 是像素位置，深淺在頂點就算好 */
-const crackCorners = (scene: Scene) => `${HEAD}${COMMON(scene)}${AIR(scene)}
+const crackCorners = (scene: Layout) => `${HEAD}${COMMON(scene)}${AIR(scene)}
 layout(location = 0) in vec4 spot;
 uniform float far, strength, seed, clock;
 flat out vec4 colour;
@@ -234,7 +234,7 @@ uniform sampler2D from; out vec4 result;
 void main() { result = vec4(texelFetch(from, ivec2(gl_FragCoord.xy), 0).rgb, 1.); }`;
 
 /** 和 print.ts 的 drawCell、worker.ts 的 look 同一套規則 */
-const pickShader = ({ shapes, letters }: Plate, { scene: { cell: [w, h], width, height, day, small }, style }: Dress) => `${HEAD}
+const pickShader = ({ shapes, letters }: Plate, { scene: { cell: [w, h], width, height, day, small }, style }: { scene: Layout; style: Dress['style'] }) => `${HEAD}
 uniform sampler2D now, base, globe, marks, markInks;
 uniform vec3 shapes[${shapes.length * 2}];
 uniform ivec2 spots[30], letters[${letters}];
@@ -313,6 +313,9 @@ function parse(colour: string) {
   return [r, g, b, a * 2.55];
 }
 
+/** 照這一套畫要用的四支程式 */
+const programsOf = (plate: Plate, dress: { scene: Layout; style: Dress['style'] }): [string, string?][] => [[itemShader(dress.scene), itemCorners(dress.scene)], [CRACK, crackCorners(dress.scene)], [pickShader(plate, dress)], [PRINT(dress.scene.day)]];
+
 export type Look = Awaited<ReturnType<typeof sew>>;
 /** 把一套底圖送進顯示卡，編好照這一套畫的程式 */
 async function sew(gpu: Gpu, plate: Plate, dress: Dress, { table, now, paper, mark, ink }: Record<'table' | 'now' | 'paper' | 'mark' | 'ink', Texture>) {
@@ -350,7 +353,8 @@ async function sew(gpu: Gpu, plate: Plate, dress: Dress, { table, now, paper, ma
   return { scene, base, marks, markInks, items, cracking, crackAt: { far, strength, seed, clock }, picking, lettersAt: picking.at('letters'), printing };
 }
 
-export async function makeForge(plate: Plate, first: Dress): Promise<Forge | undefined> {
+/** first 是不用等的部分，整套底圖畫好了才從 dressing 送來；rush 表示還沒有別的場景在動，可以全速做 */
+export async function makeForge(plate: Plate, first: { scene: Layout; style: Dress['style'] }, dressing: Promise<Dress>, rush: boolean): Promise<Forge | undefined> {
   const { tile: [tw, th], letters } = plate;
   const { width, height, columns, rows, radius: R, middle } = first.scene;
   const [pageW, pageH] = [columns * tw, rows * th];
@@ -365,6 +369,7 @@ export async function makeForge(plate: Plate, first: Dress): Promise<Forge | und
     const [still, now] = [texture(width, height, gl.RGBA16F), texture(width, height, gl.RGBA16F)];
     const [paper, mark, ink] = Array.from({ length: 3 }, () => texture(columns, rows, gl.RGBA8));
     const [toStill, toNow, toPick] = [frame(still), frame(now), frame(paper, mark, ink)];
+    if (rush) gpu.ahead([COPY], ...programsOf(plate, first));
     const copying = await program(COPY, {});
     const copyFrom = copying.at('from');
     /** 一份清單在顯示卡裡怎麼排 */
@@ -394,9 +399,10 @@ export async function makeForge(plate: Plate, first: Dress): Promise<Forge | und
       gl.deleteVertexArray(shape);
       gl.deleteBuffer(buffer);
     };
-    async function tailor(dress: Dress) {
+    async function tailor(dress: Dress, gap = 40) {
       const next = await sew(gpu!, plate, dress, { table, now, paper, mark, ink });
       await gpu!.rehearse(
+        gap,
         [next.items, toNow, dummy(layItems, () => gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1))],
         [next.cracking, toNow, dummy(layCrack, () => gl.drawArrays(gl.POINTS, 0, 1))],
         [next.picking, toPick],
@@ -404,7 +410,7 @@ export async function makeForge(plate: Plate, first: Dress): Promise<Forge | und
       );
       return next;
     }
-    let look = await tailor(first);
+    let look = await tailor(await dressing, rush ? 0 : 40);
 
     /** 一份待畫清單；先列的先畫，後面的疊在上面 */
     function list() {

@@ -8,7 +8,6 @@ import type { Rgb } from '../ascii/noise';
 import { HEAD, LAY, makeAtlas, openGpu, refuse, unit } from '../ascii/gpu';
 import { GLYPHS } from '../ascii/print';
 import type { Stamp } from './fry';
-import type { Sticker } from './mist';
 import { GRAIN, SOAK } from './soak';
 
 const { max } = Math;
@@ -26,13 +25,14 @@ export interface Sheet {
   font: string;
   sealAt: [number, number];
   /** 紙哪裡會吃墨，和墨最多往旁邊偏幾像素 */
-  grain: ImageData; stray: number;
-  /** 一張朱紅的字多大 */
-  sticker: number[];
+  grain: Promise<ImageData>; stray: number;
+  /** 其他圖裡最長的一邊 */
+  longest: number;
 }
 /** 跟深淺色有關的東西，換色時整套換掉 */
 export interface Dress {
-  paper: Rgb; ink: Rgb; red: Rgb; wash: number;
+  /** deep 是血裡面字元的顏色 */
+  paper: Rgb; ink: Rgb; red: Rgb; deep: Rgb; wash: number;
   /** 墨到朱紅每一階的顏色 */
   colours: Rgb[];
   tooth: OffscreenCanvas | ImageBitmap; seal: OffscreenCanvas;
@@ -42,7 +42,7 @@ export interface Dress {
 export interface Press {
   /** 把一套送進顯示卡，回傳「換上去」的動作 */
   tailor(dress: Dress): () => void;
-  draw(ink: Float32Array, red: Float32Array, shadow: Float32Array): void; take(stickers: Sticker[], fish: Stamp[]): ImageBitmap | undefined;
+  draw(ink: Float32Array, red: Float32Array, shadow: Float32Array): void; take(fish: Stamp[], dots: Float32Array): ImageBitmap | undefined;
 }
 
 /** 和處理器那邊同一套規則：六個位置的濃淡拉開對比，找最像的字 */
@@ -133,31 +133,49 @@ void main() {
   result = vec4(lay(colour, seal, at - sealAt), 1.);
 }`;
 
-/** 把一張字貼上去，再蓋上紙的紋路 */
-const STICK = `${HEAD}
-uniform sampler2D sheet, tooth; uniform ivec2 page, from;
-out vec4 result;
-void main() {
-  ivec2 at = ivec2(int(gl_FragCoord.x), page.y - 1 - int(gl_FragCoord.y));
-  vec4 word = texelFetch(sheet, at - from, 0), over = texelFetch(tooth, at, 0);
-  result = vec4(word.rgb * (1. - over.a) + over.rgb * word.a, word.a);
-}`;
-
-/** 貼一尾小魚：從大張挑一格，放到要的大小 */
+/** 貼一尾小魚：從一列彎法裡挑一格，轉到要的方向 */
 const SWIM = `${HEAD}
-uniform sampler2D fry, tooth; uniform ivec2 page; uniform vec3 from, to; uniform float alpha;
+uniform sampler2D fry, tooth; uniform ivec2 page; uniform vec3 to, how; uniform float alpha;
 out vec4 result;
 void main() {
-  vec2 at = vec2(gl_FragCoord.x, float(page.y) - gl_FragCoord.y), on = (at - to.xy) / to.z;
-  if (any(lessThan(on, vec2(.01))) || any(greaterThan(on, vec2(.99)))) discard;
-  vec4 fish = texture(fry, (from.xy + on * from.z) / vec2(textureSize(fry, 0))) * alpha, over = texelFetch(tooth, ivec2(at), 0);
+  vec2 at = vec2(gl_FragCoord.x, float(page.y) - gl_FragCoord.y), on = (at - to.xy) / to.z, size = vec2(textureSize(fry, 0));
+  vec2 spot = vec2(how.x * on.x + how.y * on.y, how.x * on.y - how.y * on.x) + .5;
+  if (any(lessThan(spot, vec2(.01))) || any(greaterThan(spot, vec2(.99)))) discard;
+  vec4 fish = texture(fry, vec2((how.z + spot.x) * size.y / size.x, spot.y)) * alpha, over = texelFetch(tooth, ivec2(at), 0);
   result = vec4(fish.rgb * (1. - over.a) + over.rgb * fish.a, fish.a);
 }`;
 
-export async function makePress(sheet: Sheet, first: Dress): Promise<Press | undefined> {
+/** 朱砂的色粉：很多又小又淡的圓點，疊起來才濃 */
+const BEAD = `${HEAD}
+uniform vec2 page;
+layout(location = 0) in vec4 dot_;
+flat out float wide, faint;
+void main() {
+  wide = dot_.z; faint = dot_.w;
+  gl_PointSize = 4. * wide;
+  gl_Position = vec4(dot_.x / page.x * 2. - 1., 1. - dot_.y / page.y * 2., 0., 1.);
+}`;
+const THREAD = `${HEAD}
+uniform sampler2D tooth, mark, atlas; uniform vec3 red, deep; uniform int high; uniform ivec2 tile;
+flat in float wide, faint;
+out vec4 result;
+void main() {
+  float far = length(gl_PointCoord - .5) * 4.;
+  if (far > 2.) discard;
+  float cover = faint * exp(-far * far * 1.6);
+  ivec2 at = ivec2(int(gl_FragCoord.x), high - 1 - int(gl_FragCoord.y));
+  // 字元的地方墨比較濃，血裡面才看得到字
+  ivec4 word = ivec4(texelFetch(mark, at / tile, 0) * 255. + .5);
+  float glyph = word.r > 0 && word.b > 0 ? texelFetch(atlas, ivec2(word.r * tile.x + at.x % tile.x, at.y % tile.y), 0).a : 0.;
+  cover = min(1., cover * mix(.55, 2.2, glyph));
+  vec4 over = texelFetch(tooth, at, 0);
+  result = vec4(mix(red, deep, glyph) * (1. - over.a) + over.rgb, 1.) * cover;
+}`;
+
+export async function makePress(sheet: Sheet, dressing: Promise<Dress>, rush: boolean): Promise<Press | undefined> {
   const { columns, rows, tile: [tw, th], wide, high, mixes, shades, shapes } = sheet;
   const [pageW, pageH] = [columns * tw, rows * th];
-  const gpu = openGpu(pageW, pageH, max(wide, high, GLYPHS.length * tw, first.fry.width));
+  const gpu = openGpu(pageW, pageH, max(wide, high, GLYPHS.length * tw, sheet.longest));
   if (!gpu) return;
   const { gl, texture, picture, frame, program, upload, fill } = gpu;
 
@@ -167,21 +185,35 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
     const base = texture(columns, rows, gl.RGBA8, gl.LINEAR);
     const [toPick, toSpare, toSoft, toBase] = [frame(tone, mark), frame(spare), frame(soft), frame(base)];
 
-    const picking = await program(pickShader(GLYPHS.length, mixes, shades), { ink: inkMap, red: redMap, shadow: shadowMap });
+    const sources = [pickShader(GLYPHS.length, mixes, shades), BLUR, GATHER, printShader(mixes, shades), SWIM];
+    if (rush) gpu.ahead(...sources.map((source): [string] => [source]), [THREAD, BEAD]);
+    const picking = await program(sources[0], { ink: inkMap, red: redMap, shadow: shadowMap });
     gl.uniform3fv(picking.at('shapes'), shapes.flat());
     const blurring = await program(BLUR, {});
     const gathering = await program(GATHER, { tone, soft });
-    const printing = await program(printShader(mixes, shades), { mark, base, grain: picture(sheet.grain) });
+    const grain = await sheet.grain;
+    const printing = await program(sources[3], { mark, base, grain: picture(grain) });
     gl.uniform1f(printing.at('stray'), sheet.stray);
     gl.uniform2i(printing.at('page'), pageW, pageH);
     gl.uniform2i(printing.at('tile'), tw, th);
     gl.uniform2i(printing.at('sealAt'), ...sheet.sealAt);
-    const label = texture(sheet.sticker[0], sheet.sticker[1], gl.RGBA8);
-    const sticking = await program(STICK, { sheet: label });
-    gl.uniform2i(sticking.at('page'), pageW, pageH);
     const swimming = await program(SWIM, {});
     gl.uniform2i(swimming.at('page'), pageW, pageH);
-    const [cut, put, faint] = ['from', 'to', 'alpha'].map(swimming.at);
+    const [put, how, faint] = ['to', 'how', 'alpha'].map(swimming.at);
+    const threading = await program(THREAD, { mark }, BEAD);
+    gl.uniform2i(threading.at('tile'), tw, th);
+    gl.uniform2f(threading.at('page'), pageW, pageH);
+    gl.uniform1i(threading.at('high'), pageH);
+    const [beads, strip] = [gl.createBuffer()!, gl.createVertexArray()!];
+    gpu.later(() => {
+      gl.deleteBuffer(beads);
+      gl.deleteVertexArray(strip);
+    });
+    gl.bindVertexArray(strip);
+    gl.bindBuffer(gl.ARRAY_BUFFER, beads);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const [from, way, reach] = ['from', 'way', 'reach'].map(blurring.at);
 
@@ -195,15 +227,18 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
         gl.uniform1f(printing.at('wash'), dress.wash);
         gl.uniform3fv(printing.at('colours'), dress.colours.flatMap(unit));
         for (const [name, { unit: slot }] of Object.entries(sheets)) gl.uniform1i(printing.at(name), slot);
-        gl.useProgram(sticking.made);
-        gl.uniform1i(sticking.at('tooth'), sheets.tooth.unit);
         gl.useProgram(swimming.made);
         gl.uniform1i(swimming.at('tooth'), sheets.tooth.unit);
         gl.uniform1i(swimming.at('fry'), fry.unit);
+        gl.useProgram(threading.made);
+        gl.uniform1i(threading.at('tooth'), sheets.tooth.unit);
+        gl.uniform1i(threading.at('atlas'), sheets.atlas.unit);
+        gl.uniform3fv(threading.at('red'), unit(dress.red));
+        gl.uniform3fv(threading.at('deep'), unit(dress.deep));
       };
     };
-    tailor(first)();
-    await gpu.rehearse([picking, toPick], [blurring, toSpare], [gathering, toBase], [printing, null], [sticking, null], [swimming, null]);
+    tailor(await dressing)();
+    await gpu.rehearse(rush ? 0 : 40, [picking, toPick], [blurring, toSpare], [gathering, toBase], [printing, null], [swimming, null], [threading, null]);
     if (gl.getError()) throw new Error('webgl');
     return {
       tailor,
@@ -212,7 +247,7 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
         upload(redMap, gl.RED, red);
         upload(shadowMap, gl.RED, shadow);
       },
-      take(stickers, fish) {
+      take(fish, dots) {
         gl.viewport(0, 0, columns, rows);
         gl.useProgram(picking.made);
         fill(toPick);
@@ -236,25 +271,25 @@ export async function makePress(sheet: Sheet, first: Dress): Promise<Press | und
         if (fish.length) {
           gl.useProgram(swimming.made);
           gl.enable(gl.BLEND);
-          for (const { from, to, alpha } of fish) {
-            const [left, top, size] = [Math.floor(to[0]), Math.floor(to[1]), Math.ceil(to[2]) + 1];
-            gl.uniform3f(cut, ...from);
+          for (const { bend, to, angle, alpha } of fish) {
+            const [left, top, size] = [Math.floor(to[0] - to[2] / 2), Math.floor(to[1] - to[2] / 2), Math.ceil(to[2]) + 1];
             gl.uniform3f(put, ...to);
+            gl.uniform3f(how, Math.cos(angle), Math.sin(angle), bend);
             gl.uniform1f(faint, alpha);
             gl.viewport(left, pageH - top - size, size, size);
             fill(null);
           }
           gl.disable(gl.BLEND);
         }
-        if (stickers.length) {
-          gl.useProgram(sticking.made);
+        if (dots.length) {
+          gl.useProgram(threading.made);
+          gl.viewport(0, 0, pageW, pageH);
           gl.enable(gl.BLEND);
-          for (const { sheet, left, top } of stickers) {
-            gpu.repaint(label, sheet);
-            gl.uniform2i(sticking.at('from'), left, top);
-            gl.viewport(left, pageH - top - sheet.height, sheet.width, sheet.height);
-            fill(null);
-          }
+          gl.bindVertexArray(strip);
+          gl.bindBuffer(gl.ARRAY_BUFFER, beads);
+          gl.bufferData(gl.ARRAY_BUFFER, dots, gl.STREAM_DRAW);
+          gl.drawArrays(gl.POINTS, 0, dots.length / 4);
+          gl.bindVertexArray(null);
           gl.disable(gl.BLEND);
         }
         return gpu.take();

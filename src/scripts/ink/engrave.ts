@@ -1,5 +1,5 @@
 /**
- * 朱紅的字和印章：先有一片邊緣磨損的形狀，再用小字元填滿。
+ * 朱紅的印章：先有一片邊緣磨損的形狀，再用小字元填滿。
  * 形狀決定筆畫清不清楚，字元決定質感，所以遠看是書法、近看是字。
  */
 import { clamp, noise, smooth, type Rgb } from '../ascii/noise';
@@ -16,8 +16,6 @@ export interface Engraving {
   pick: (parts: number[]) => string;
   /** 每一處墨多厚，0 到 1；x、y 從 0 到 1 */
   weight: (x: number, y: number) => number;
-  /** 外圍滲出去的紅有多濃 */
-  bleed: number;
 }
 
 /** 邊緣咬掉一點、中間掉幾塊，像真的蓋上去或寫上去。keep 回傳那一點留多少 */
@@ -43,8 +41,8 @@ export function wear(shape: OffscreenCanvas, ratio: number, seed: number, keep: 
   pen.putImageData(image, 0, 0);
 }
 
-/** 回傳印泥和字元兩層：平常疊在一起，散開時各走各的 */
-export function engrave({ shape, grain: [gx, gy], red, day, pick, weight, bleed }: Engraving) {
+/** 回傳印泥和字元兩層，疊在一起用 */
+export function engrave({ shape, grain: [gx, gy], red, day, pick, weight }: Engraving) {
   const { width, height } = shape;
   const [across, down] = [ceil(width / gx), ceil(height / gy)];
   const from = shape.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, width, height).data;
@@ -75,17 +73,6 @@ export function engrave({ shape, grain: [gx, gy], red, day, pick, weight, bleed 
   for (const one of [press, pen]) {
     one.globalCompositeOperation = 'destination-in';
     one.drawImage(shape, 0, 0);
-  }
-  if (bleed) {
-    const tiny = new OffscreenCanvas(ceil(width / (gx * 1.5)), ceil(height / (gx * 1.5)));
-    const halo = tiny.getContext('2d', { willReadFrequently: true })!;
-    halo.drawImage(shape, 0, 0, tiny.width, tiny.height);
-    halo.globalCompositeOperation = 'source-in';
-    halo.fillStyle = `rgb(${red.join(' ')})`;
-    halo.fillRect(0, 0, tiny.width, tiny.height);
-    press.globalCompositeOperation = 'destination-over';
-    press.globalAlpha = bleed;
-    press.drawImage(tiny, 0, 0, width, height);
   }
   return { paste, letters: print };
 }

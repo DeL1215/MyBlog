@@ -70,12 +70,19 @@ function arrange(width: number, height: number, day: boolean) {
   return { width, height, day, small, radius, angle, axis, gap, middle, earths: [earth(0), earth(1)] as [Earth, Earth] };
 }
 
+/** 不用等圖畫好就知道的部分，顯示卡的程式靠這些就能先編 */
+export type Layout = Pick<Scene, 'width' | 'height' | 'day' | 'small' | 'radius' | 'angle' | 'axis' | 'gap' | 'middle' | 'earths' | 'cell' | 'columns' | 'rows'> & { air: Pick<NonNullable<Scene['air']>, 'wide' | 'step'> | null };
+export function lay(width: number, height: number, day: boolean): Layout {
+  const cell = cellSize(width);
+  // 天空變化很慢，幾個像素算一次就夠
+  const step: [number, number] = [cell[0] / 2, cell[1] / 2];
+  return { ...arrange(width, height, day), cell, columns: ceil(width / cell[0]), rows: ceil(height / cell[1]), air: day ? { wide: ceil(width / step[0]), step } : null };
+}
+
 /** globes 是烘好的地表圖，左右各一顆 */
 export function paintScene(width: number, height: number, day: boolean, globes: ImageData): Scene {
-  const layout = arrange(width, height, day);
-  const { small, radius, axis, gap, middle, earths } = layout;
-  const cell = cellSize(width);
-  const [columns, rows] = [ceil(width / cell[0]), ceil(height / cell[1])];
+  const layout = lay(width, height, day);
+  const { small, radius, axis, gap, middle, earths, cell, columns, rows } = layout;
   const sun = day ? SUN.day : SUN.night;
 
   const lift = small ? 0.05 : 0;
@@ -102,7 +109,6 @@ export function paintScene(width: number, height: number, day: boolean, globes: 
     return thick ? [thick * (0.62 + 0.38 * low), clamp(0.52 + (depth - puff(x - 13, y - 19)) * 5.2)] : [0, 0];
   };
 
-  // 天空變化很慢，幾個像素算一次就夠
   const [stepX, stepY] = [cell[0] / 2, cell[1] / 2];
   const wide = ceil(width / stepX);
   const sky = new Float32Array(wide * ceil(height / stepY) * 3);
@@ -157,38 +163,46 @@ export function paintScene(width: number, height: number, day: boolean, globes: 
   const colours = new Float32Array(width * height * 3);
   const globe = new Uint8Array(width * height);
   const land = new Uint8Array(width * height);
-  let [r, g, b] = [0, 0, 0];
+  /** 正在算的這一點的顏色；放在陣列裡，才不會每改一次就多一塊要回收的記憶體 */
+  const now = new Float64Array(3);
   const blend = (red: number, green: number, blue: number, t: number) => {
-    r += (red - r) * t;
-    g += (green - g) * t;
-    b += (blue - b) * t;
+    now[0] += (red - now[0]) * t;
+    now[1] += (green - now[1]) * t;
+    now[2] += (blue - now[2]) * t;
   };
   const texel = SIDE / 2 / VIEW;
-  /** 把地表圖的一點蓋上去，回傳蓋住多少 */
-  const cover = ({ side }: Earth, dx: number, dy: number) => {
+  const { data } = globes;
+  /** 把地表圖的一點蓋上去，回傳蓋住多少。一張圖要叫幾十萬次，不用陣列解構 */
+  const cover = (side: number, dx: number, dy: number) => {
     const u = dx * texel + SIDE / 2 - 0.5;
     const v = dy * texel + SIDE / 2 - 0.5;
     if (u < 0 || v < 0 || u >= SIDE - 1 || v >= SIDE - 1) return 0;
-    const [i, j] = [floor(u), floor(v)];
-    const [f, h] = [u - i, v - j];
-    let [red, green, blue, alpha] = [0, 0, 0, 0];
+    const i = floor(u);
+    const j = floor(v);
+    const f = u - i;
+    const h = v - j;
+    let red = 0;
+    let green = 0;
+    let blue = 0;
+    let alpha = 0;
     for (let k = 0; k < 4; k++) {
       const at = ((j + (k >> 1)) * SIDE * 2 + side * SIDE + i + (k & 1)) * 4;
-      const part = (k & 1 ? f : 1 - f) * (k >> 1 ? h : 1 - h) * (globes.data[at + 3] / 255);
-      red += globes.data[at] * part;
-      green += globes.data[at + 1] * part;
-      blue += globes.data[at + 2] * part;
+      const part = (k & 1 ? f : 1 - f) * (k >> 1 ? h : 1 - h) * (data[at + 3] / 255);
+      red += data[at] * part;
+      green += data[at + 1] * part;
+      blue += data[at + 2] * part;
       alpha += part;
     }
-    r = r * (1 - alpha) + red;
-    g = g * (1 - alpha) + green;
-    b = b * (1 - alpha) + blue;
+    now[0] = now[0] * (1 - alpha) + red;
+    now[1] = now[1] * (1 - alpha) + green;
+    now[2] = now[2] * (1 - alpha) + blue;
     return alpha;
   };
 
   const top = day ? floor(shore.reduce((low, v) => min(low, v))) - 1 : height;
   for (let y = 0, at = 0; y < height; y++) {
     const across = floor(y / stepY) * wide;
+    const [hazeR, hazeG, hazeB] = air(y / height);
     for (let x = 0; x < width; x++, at++) {
       const hill = y >= top ? ground(x, y) : null;
       if (hill) {
@@ -197,7 +211,9 @@ export function paintScene(width: number, height: number, day: boolean, globes: 
         continue;
       }
       const back = across + floor(x / stepX);
-      [r, g, b] = [sky[back * 3], sky[back * 3 + 1], sky[back * 3 + 2]];
+      now[0] = sky[back * 3];
+      now[1] = sky[back * 3 + 1];
+      now[2] = sky[back * 3 + 2];
       const fromX = x - middle[0];
       const fromY = y - middle[1];
       const u = (fromX * axis[0] + fromY * axis[1]) / radius;
@@ -213,22 +229,29 @@ export function paintScene(width: number, height: number, day: boolean, globes: 
         else if (day) blend(150, 200, 226, glow);
         else blend(120, 186, 240, glow);
       }
-      const on = far < VIEW && cover(earth, dx, dy) > 0.35;
+      const on = far < VIEW && cover(earth.side, dx, dy) > 0.35;
       if (on) globe[at] = 1;
-      const near = hypot(fromX, fromY) / radius;
+      const near = sqrt(fromX * fromX + fromY * fromY) / radius;
       if (far < 1 && near < 1.6) {
         // 夾縫的火光照在地表上
-        const [gx, gy, gz] = [-fromX / radius, -fromY / radius, 0.42 - sqrt(1 - far * far) * 0.55];
-        const fire = max(0, ((dx * gx + dy * gy + sqrt(1 - far * far) * gz) / hypot(gx, gy, gz)) * 0.6 + 0.4) * exp(-near * 2.5) * 0.39;
-        r += 255 * fire;
-        g += 138 * fire;
-        b += 62 * fire;
+        const gx = -fromX / radius;
+        const gy = -fromY / radius;
+        const deep = sqrt(1 - far * far);
+        const gz = 0.42 - deep * 0.55;
+        const fire = max(0, ((dx * gx + dy * gy + deep * gz) / sqrt(gx * gx + gy * gy + gz * gz)) * 0.6 + 0.4) * exp(-near * 2.5) * 0.39;
+        now[0] += 255 * fire;
+        now[1] += 138 * fire;
+        now[2] += 62 * fire;
       } else if (far >= 1) {
-        const red = exp(-((u / (0.17 + 0.5 * Math.abs(v))) ** 2) - (v / 1.05) ** 2);
-        if (day) blend(247, 176, 132, red * 0.36);
-        else blend(112, 28, 20, red * 0.62);
+        const thin = (u / (0.17 + 0.5 * abs(v))) ** 2 + (v / 1.05) ** 2;
+        // 遠的地方淡到看不見，不用算
+        if (thin < 16) {
+          if (day) blend(247, 176, 132, exp(-thin) * 0.36);
+          else blend(112, 28, 20, exp(-thin) * 0.62);
+        }
       }
-      const core = exp(-((u / ((gap + 0.5 * v * v) * 0.62)) ** 2)) * exp(-((v / 0.56) ** 2));
+      const slit = (u / ((gap + 0.5 * v * v) * 0.62)) ** 2 + (v / 0.56) ** 2;
+      const core = slit < 5 ? exp(-slit) : 0;
       if (core > 0.01) {
         blend(255, 150, 74, core * (day ? 0.16 : 0.3));
         blend(255, 236, 200, core ** 7 * exp(-((v / 0.5) ** 2)) * 0.22);
@@ -236,14 +259,13 @@ export function paintScene(width: number, height: number, day: boolean, globes: 
       if (far < 1 && far > 0.93) blend(255, 196, 140, exp(-(1 - far) / 0.011) * exp(-((v / 0.8) ** 2)) * (day ? 0.45 : 0.95));
       if (day && on) {
         // 白天的星球：暗面融進天色，越靠近地平線空氣越厚；天上的雲比星球近
-        const light = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
-        const [red, green, blue] = air(y / height);
-        blend(red, green, blue, clamp(clamp(0.5 - 0.54 * light) + 0.05 + 0.5 * smooth(0.62, horizon, y / height)));
+        const light = (0.3 * now[0] + 0.59 * now[1] + 0.11 * now[2]) / 255;
+        blend(hazeR, hazeG, hazeB, clamp(clamp(0.5 - 0.54 * light) + 0.05 + 0.5 * smooth(0.62, horizon, y / height)));
         blend(veilColour[back * 3], veilColour[back * 3 + 1], veilColour[back * 3 + 2], veil[back] * 0.55);
       }
-      colours[at * 3] = r;
-      colours[at * 3 + 1] = g;
-      colours[at * 3 + 2] = b;
+      colours[at * 3] = now[0];
+      colours[at * 3 + 1] = now[1];
+      colours[at * 3 + 2] = now[2];
     }
   }
 

@@ -1,11 +1,12 @@
 /** 鯊魚怎麼游：兩頭主角對著繞圈，水裡有小魚就一起衝過去搶；遠處幾隻各游各的。只算位置，不管畫面 */
 import { clamp, noise } from '../ascii/noise';
+import { dart, newDart, type Dart } from './dart';
 
 const { abs, atan2, cos, exp, hypot, max, min, PI, random, sin } = Math;
 
 export interface Point { x: number; y: number; /** 到這裡為止總共游了多遠 */ far: number; /** 這一段游得多快，1 是平常 */ pace: number }
 /** size 1 是整隻，被咬過就剩一截 */
-export interface Prey { x: number; y: number; /** 從哪裡丟過來 */ fromX: number; fromY: number; dx: number; dy: number; angle: number; age: number; size: number }
+export interface Prey extends Dart { /** 從哪裡丟過來 */ fromX: number; fromY: number; /** 被咬剩的那截漂多快 */ dx: number; dy: number; size: number }
 /** 濺開的墨點、魚的碎屑、落水的水紋 */
 export interface Speck { x: number; y: number; dx: number; dy: number; size: number; age: number; life: number; red: boolean }
 export interface Ripple { x: number; y: number; age: number; /** 往哪個方向落下來的 */ lean: number; seed: number }
@@ -34,8 +35,8 @@ const BODY = [[0, 0.07], [0.12, 0.1], [0.24, 0.13], [0.34, 0.25], [0.44, 0.27], 
 export function startSwim(width: number, height: number, orbits: Orbit[]) {
   let time = 0;
   const prey: Prey[] = [];
-  /** 小魚挨了第一口的地方，還沒交給畫面的 */
-  const kills: { x: number; y: number }[] = [];
+  /** 小魚挨了第一口的地方和鯊魚的方向，還沒交給畫面的 */
+  const kills: { x: number; y: number; heading: number }[] = [];
   /** 血霧在哪；left 是還沒回來穿過去的主角 */
   let scent: { x: number; y: number; age: number; left: Swimmer[] } | undefined;
   const specks: Speck[] = [];
@@ -55,8 +56,8 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     const { x, y } = fish;
     // 小魚多的時候一口一條，少的時候才搶
     const last = fish.size <= 1 / BITES + 0.01 || prey.length > 2;
-    // 第一口就沒命了，剩下的只是在搶；字從這一刻開始浮
-    if (fish.size === 1) kills.push({ x, y });
+    // 第一口就沒命了，剩下的只是在搶；血從這一刻開始散
+    if (fish.size === 1) kills.push({ x, y, heading: shark.heading });
     for (let i = 0; i < 13; i++) {
       const [a, speed] = [random() * 2 * PI, (30 + random() * 160) * size];
       specks.push({ x, y, dx: cos(a) * speed + cos(shark.heading) * 60 * size, dy: sin(a) * speed + sin(shark.heading) * 60 * size, size: (1.4 + random() ** 3 * 4.4) * max(0.6, size), age: 0, life: 1.4 + random() * 2.4, red: i % 3 > 0 });
@@ -145,6 +146,8 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
 
   /** 這一口輪到誰；兩頭輪流衝，另一頭在旁邊等 */
   let striker: Swimmer | undefined;
+  /** 開場前先游的那一段沒有人看，想得粗一點，場景早一點打開 */
+  let warming = true;
 
   function move(shark: Swimmer, seconds: number) {
     const { orbit: { cx, cy, rx, ry, way, length, lap, hunts, extra }, path } = shark;
@@ -214,7 +217,7 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     const most = (speed * seconds) / tightest;
     shark.think -= seconds;
     if (shark.think <= 0) {
-      shark.think = hunts ? 0.1 : 0.16;
+      shark.think = (hunts ? 0.1 : 0.16) * (warming ? 2 : 1);
       plan(shark, clamp(turn * (target || calling ? 3.5 : 1.6), -1, 1), tightest);
     }
     shark.heading += shark.turn * most;
@@ -240,20 +243,23 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     for (let left = seconds; left > 0; left -= 0.025) tick(min(left, 0.025));
     for (const shark of swimmers) shark.shake = max(0, shark.shake - seconds / 1.1);
     const slow = exp(-seconds * 3.4);
+    const hunters = swimmers.filter(({ orbit }) => orbit.hunts).map(({ x, y, orbit }) => ({ x, y, reach: orbit.length * 0.75 }));
     for (const fish of prey) {
       const flying = fish.age < 0;
       fish.age += seconds;
       if (fish.age < 0) continue;
       if (flying) {
         splash(fish);
-        // 一入水先竄一下
-        fish.dx = cos(fish.angle) * 130 * size;
-        fish.dy = sin(fish.angle) * 130 * size;
+        fish.speed = 60 * size;
       }
-      const scared = fish.size < 1 ? 0 : swimmers.some((shark) => shark.orbit.hunts && hypot(fish.x - shark.x, fish.y - shark.y) < shark.orbit.length * 0.6) ? 34 : 9;
-      fish.angle += (noise(fish.age * 1.4, fish.size * 9, 5) - 0.5) * seconds * 5;
-      fish.x = clamp(fish.x + (cos(fish.angle) * scared * size + fish.dx) * seconds, 0, width);
-      fish.y = clamp(fish.y + (sin(fish.angle) * scared * size + fish.dy) * seconds, 0, height);
+      if (fish.size === 1) {
+        dart(fish, seconds, size, hunters, width, height);
+        continue;
+      }
+      // 剩下的半截只會漂，慢慢打轉
+      fish.angle += 0.5 * seconds;
+      fish.x = clamp(fish.x + fish.dx * seconds, 0, width);
+      fish.y = clamp(fish.y + fish.dy * seconds, 0, height);
     }
     for (const list of [specks, ripples, drops]) for (const thing of list) thing.age += seconds;
     for (const dot of specks) {
@@ -271,9 +277,10 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
   }
 
   // 先游一段，一打開每隻身後就有完整的一筆
-  for (let i = 0; i < 6000 && swimmers.some(({ far, orbit }) => far < orbit.length * TRAIL); i++) tick(0.025);
+  for (let i = 0; i < 3000 && swimmers.some(({ far, orbit }) => far < orbit.length * TRAIL); i++) tick(0.05);
   // 停在一頭在右下、一頭在左上的那一刻
-  for (let i = 0; i < 2400 && abs(swimmers[0].angle - 0.45) > 0.05; i++) tick(0.025);
+  for (let i = 0; i < 1200 && abs(swimmers[0].angle - 0.45) > 0.05; i++) tick(0.05);
+  warming = false;
 
   return {
     swimmers, prey, kills, specks, ripples, drops, step,
@@ -285,7 +292,9 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     toss(x: number, y: number) {
       if (prey.length > 23) return;
       // 從畫面下方、看的人手邊拋出去
-      prey.push({ x, y, fromX: x + (random() - 0.5) * 300 * size, fromY: y + 340 * max(0.7, size), dx: 0, dy: 0, angle: random() * 2 * PI, age: -FLIGHT, size: 1 });
+      const [fromX, fromY] = [x + (random() - 0.5) * 420 * size, y + 340 * max(0.7, size)];
+      // 順著丟過去的方向入水
+      prey.push({ ...newDart(x, y, atan2(y - fromY, x - fromX) + (random() - 0.5) * 0.5, -FLIGHT), fromX, fromY, dx: 0, dy: 0, size: 1 });
     },
   };
 

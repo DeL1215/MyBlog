@@ -1,8 +1,13 @@
-/** 換深淺色時，另一種顏色的紙在這條執行緒做好，鯊魚不用停下來等 */
+/** 開場和換深淺色時的重活在這條執行緒做，鯊魚不用停下來等 */
 import { answer } from '../ascii/aside';
-import { makeTooth } from './paper';
+import { make, type Question } from './ready';
 
-answer<Parameters<typeof makeTooth>>(async (size) => {
-  const tooth = makeTooth(...size).transferToImageBitmap();
-  return [tooth, [tooth]];
+answer<Question>(async (question) => {
+  const made = make(question);
+  if (made instanceof OffscreenCanvas) {
+    const image = made.transferToImageBitmap();
+    return [image, [image]];
+  }
+  if (Array.isArray(made)) return [made, made.flatMap(({ node, along, across, tone }) => [node, along, across, tone].map(({ buffer }) => buffer as ArrayBuffer))];
+  return [made, []];
 });

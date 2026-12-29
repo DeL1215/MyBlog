@@ -80,9 +80,30 @@ export function openGpu(width: number, height: number, largest: number) {
     if (mine !== round) throw new Outdated();
   }
 
+  /** 先開始編、還沒要用的程式 */
+  const early = new Map<string, WebGLProgram>();
+  function compile(source: string, corners: string) {
+    const made = gl.createProgram()!;
+    rubbish.push(() => gl.deleteProgram(made));
+    for (const [kind, code] of [[gl.VERTEX_SHADER, corners], [gl.FRAGMENT_SHADER, source]] as const) {
+      const shader = gl.createShader(kind)!;
+      gl.shaderSource(shader, code);
+      gl.compileShader(shader);
+      gl.attachShader(made, shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(made);
+    return made;
+  }
+
   return {
     gl,
     texture,
+    /** 等一下會用到的程式一起先送去編，這邊繼續做別的。全部擠在一起會頓一下，所以只在還沒有別的場景在動時用 */
+    ahead(...sources: [source: string, corners?: string][]) {
+      for (const [source, corners = CORNERS] of sources) early.set(source + corners, compile(source, corners));
+      gl.flush();
+    },
     /** 把畫布變成圖，顏色先乘好透明度 */
     picture(from: OffscreenCanvas | ImageBitmap | ImageData) {
       const one = texture(from.width, from.height);
@@ -90,13 +111,6 @@ export function openGpu(width: number, height: number, largest: number) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       return one;
-    },
-    /** 同樣大小的圖換上新的內容 */
-    repaint({ unit: slot }: Texture, from: OffscreenCanvas) {
-      gl.activeTexture(gl.TEXTURE0 + slot);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, from);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     },
     upload({ unit: slot, w, h }: Texture, format: number, data: Float32Array | Uint8Array) {
       gl.activeTexture(gl.TEXTURE0 + slot);
@@ -114,16 +128,8 @@ export function openGpu(width: number, height: number, largest: number) {
     },
     /** slots 是程式裡每個圖的名字；corners 不給就是鋪滿整張。編譯要一點時間，等它在旁邊做完，整個瀏覽器才不會頓一下 */
     async program(source: string, slots: Record<string, Texture>, corners = CORNERS) {
-      const made = gl.createProgram()!;
-      rubbish.push(() => gl.deleteProgram(made));
-      for (const [kind, code] of [[gl.VERTEX_SHADER, corners], [gl.FRAGMENT_SHADER, source]] as const) {
-        const shader = gl.createShader(kind)!;
-        gl.shaderSource(shader, code);
-        gl.compileShader(shader);
-        gl.attachShader(made, shader);
-        gl.deleteShader(shader);
-      }
-      gl.linkProgram(made);
+      const made = early.get(source + corners) ?? compile(source, corners);
+      early.delete(source + corners);
       while (parallel && !gl.isContextLost() && !gl.getProgramParameter(made, parallel.COMPLETION_STATUS_KHR)) {
         await rest(8);
       }
@@ -134,11 +140,11 @@ export function openGpu(width: number, height: number, largest: number) {
     },
     /**
      * 顯示卡第一次用一支程式時還要準備一下，全部擠在同一格就會頓。
-     * 所以先各試畫一個點，中間隔開；畫壞的地方下一格本來就會整張重畫。
+     * 所以先各試畫一個點，中間隔開 gap 毫秒；畫壞的地方下一格本來就會整張重畫。
      */
-    async rehearse(...parts: [program: { made: WebGLProgram }, onto: WebGLFramebuffer | null, draw?: () => void][]) {
+    async rehearse(gap: number, ...parts: [program: { made: WebGLProgram }, onto: WebGLFramebuffer | null, draw?: () => void][]) {
       for (const [{ made }, onto, draw] of parts) {
-        await rest(40);
+        await rest(gap);
         gl.viewport(0, 0, 1, 1);
         gl.useProgram(made);
         gl.bindFramebuffer(gl.FRAMEBUFFER, onto);

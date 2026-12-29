@@ -14,12 +14,21 @@ const [ALONG, ACROSS] = [512, 64];
 /** 毛刷紋理：順著筆是一絲一絲的，threads 是橫過筆有幾絲。u 每 1 換一次深淺，t 從 -1 到 1 */
 export function bristles(seed: number, threads: number) {
   const table = new Float32Array(ALONG * ACROSS);
-  for (let i = 0; i < ALONG; i++) for (let j = 0; j < ACROSS; j++) {
-    const [u, v] = [i / 8, (j / ACROSS) * threads];
-    const [a, b] = [floor(u), floor(v)];
-    const [x, y] = [smooth(0, 1, u - a), smooth(0, 1, v - b)];
-    const at = (p: number, q: number) => speckle(((a + p) % (ALONG / 8)) + seed * 17, b + q + seed * 5);
-    table[i * ACROSS + j] = (at(0, 0) * (1 - x) + at(1, 0) * x) * (1 - y) + (at(0, 1) * (1 - x) + at(1, 1) * x) * y;
+  // 一打開就要做幾十張，所以橫的先查好兩排再內插，不要每一點都重查
+  const [now, next] = [new Float32Array(threads + 2), new Float32Array(threads + 2)];
+  for (let i = 0; i < ALONG; i++) {
+    const a = i >> 3;
+    if (!(i & 7)) for (let b = 0; b < threads + 2; b++) {
+      now[b] = speckle(a + seed * 17, b + seed * 5);
+      next[b] = speckle(((a + 1) % (ALONG / 8)) + seed * 17, b + seed * 5);
+    }
+    const x = smooth(0, 1, i / 8 - a);
+    for (let j = 0; j < ACROSS; j++) {
+      const v = (j / ACROSS) * threads;
+      const b = floor(v);
+      const y = smooth(0, 1, v - b);
+      table[i * ACROSS + j] = (now[b] * (1 - x) + next[b] * x) * (1 - y) + (now[b + 1] * (1 - x) + next[b + 1] * x) * y;
+    }
   }
   return (u: number, t: number) => table[(floor(u * 8) & (ALONG - 1)) * ACROSS + min(ACROSS - 1, max(0, floor(((t + 1) / 2) * ACROSS)))];
 }
@@ -64,18 +73,19 @@ export function makeLoad(seed: number) {
 /** 攤平的鯊魚，拆成一點一點的墨：每一點跟著哪一節脊椎、沿身體和橫向偏多少像素、多濃 */
 export interface Print { node: Uint8Array; along: Float32Array; across: Float32Array; tone: Float32Array; /** 身影外圍要留白的一圈 */ rim: number }
 
-/** dry 是筆有多乾：近的看得到飛白，遠的太小，乾了會認不出形狀。pitch 是隔多遠取一點，比格子密一點就好 */
-export function paintShark(length: number, seed: number, gap: number, dry: number, pitch: number): Print {
+type Hair = ReturnType<typeof tabulate>;
+/** thread、load 是這隻的筆毛和墨量。dry 是筆有多乾：近的看得到飛白，遠的太小，乾了會認不出形狀。pitch 是隔多遠取一點，比格子密一點就好 */
+export function paintShark(length: number, seed: number, gap: number, dry: number, pitch: number, thread: Hair, load: Hair): Print {
   const [nx, nz] = [round((length * 1.1) / pitch), round((length * 0.58) / pitch)];
   const tones = new Float32Array(nx * nz);
   const roots = new Float32Array(nx * nz);
   const [hair, wet, fine, bold] = [bristles(seed, 26), bristles(seed + 1, 7), bristles(seed + 2, 58), bristles(seed + 3, 13)];
-  const thread = makeBrush(seed);
-  const load = makeLoad(seed);
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const x = (i / (nx - 1)) * 1.1;
     const z = (j / (nz - 1) - 0.5) * 0.58;
     const a = abs(z);
+    // 身體最寬到這裡，再出去只有胸鰭那一段
+    if (a > 0.105 && (x < 0.2 || x > 0.64)) continue;
     const g = hair(x * 7, z / 0.29);
     const pool = wet(x * 9, z / 0.29);
     const w = between(x, AT, HALF);
@@ -112,12 +122,11 @@ export function paintShark(length: number, seed: number, gap: number, dry: numbe
       root = x;
     }
     // 背鰭：立著的薄片，一道濃墨，旁邊留一絲白
-    for (const [x0, x1, thick] of [[0.36, 0.505, 0.0095]]) {
-      const t = (x - x0) / (x1 - x0);
-      if (t <= 0 || t >= 1) continue;
+    const t = (x - 0.36) / 0.145;
+    if (t > 0 && t < 1 && a < 0.04) {
       const off = z - 0.012 * t * t;
-      if (abs(off) < thick * sin(PI * t ** 0.62) ** 0.8) v = 1;
-      else if (thick > 0.005 && off < 0 && off > -thick * 2.4) v *= 0.25;
+      if (abs(off) < 0.0095 * sin(PI * t ** 0.62) ** 0.8) v = 1;
+      else if (off < 0 && off > -0.0228) v *= 0.25;
     }
     tones[i * nz + j] = clamp(v);
     roots[i * nz + j] = min(1, root);
@@ -136,11 +145,16 @@ export function paintShark(length: number, seed: number, gap: number, dry: numbe
       if (p * p + q * q <= reach * reach && m >= 0 && n >= 0 && m < nx && n < nz) near[m * nz + n] = 1;
     }
   }
-  const picked = [...near.keys()].filter((k) => near[k]);
-  const blank = picked.filter((k) => tones[k] < 0.05 && (floor(k / nz) / (nx - 1)) * 1.1 < 0.36);
-  const list = [...blank, ...picked.filter((k) => tones[k] >= 0.05)];
+  const blank: number[] = [];
+  const solid: number[] = [];
+  for (let k = 0; k < near.length; k++) if (near[k]) {
+    if (tones[k] >= 0.05) solid.push(k);
+    else if ((floor(k / nz) / (nx - 1)) * 1.1 < 0.36) blank.push(k);
+  }
+  const list = blank.concat(solid);
   const print: Print = { node: new Uint8Array(list.length), along: new Float32Array(list.length), across: new Float32Array(list.length), tone: new Float32Array(list.length), rim: blank.length };
-  for (const [n, k] of list.entries()) {
+  for (let n = 0; n < list.length; n++) {
+    const k = list[n];
     const x = (floor(k / nz) / (nx - 1)) * 1.1;
     const node = round(roots[k] * (NODES - 1));
     print.node[n] = node;

@@ -7,7 +7,7 @@ import { fit } from '../ascii/print';
 
 const { ceil, floor, min, round } = Math;
 
-export interface Engraving {
+interface Engraving {
   /** 只看透明度的形狀 */
   shape: OffscreenCanvas;
   /** 一個小字元的實際像素 */

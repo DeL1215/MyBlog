@@ -20,7 +20,7 @@ export interface Dart {
   fear: number;
   age: number;
 }
-export interface Hunter { x: number; y: number; reach: number }
+interface Hunter { x: number; y: number; reach: number }
 
 export const newDart = (x: number, y: number, angle: number, age: number): Dart => ({ x, y, angle, speed: 0, turn: 0, wish: angle, hold: 0.42, effort: 0, beat: random() * 6, fear: 1, age });
 

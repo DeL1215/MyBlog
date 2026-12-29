@@ -5,12 +5,12 @@ import { dart, newDart, type Dart } from './dart';
 const { abs, atan2, cos, exp, hypot, max, min, PI, random, sin } = Math;
 
 export interface Point { x: number; y: number; /** 到這裡為止總共游了多遠 */ far: number; /** 這一段游得多快，1 是平常 */ pace: number }
-export interface Prey extends Dart { /** 從哪裡丟過來 */ fromX: number; fromY: number }
+interface Prey extends Dart { /** 從哪裡丟過來 */ fromX: number; fromY: number }
 /** 咬下去濺開的血點 */
 export interface Speck { x: number; y: number; dx: number; dy: number; size: number; age: number; life: number }
 export interface Ripple { x: number; y: number; age: number; /** 往哪個方向落下來的 */ lean: number; seed: number }
 /** 濺起來的水珠：age 是負的代表還在空中，落回水面點出一個小圈 */
-export interface Drop { x: number; y: number; fromX: number; fromY: number; age: number; air: number; size: number }
+interface Drop { x: number; y: number; fromX: number; fromY: number; age: number; air: number; size: number }
 /** 小圈多久散掉 */
 export const DRIP = 1.3;
 /** 一隻鯊魚繞的圈：way 是 1 順時針、-1 逆時針 */
@@ -22,7 +22,7 @@ export const FLIGHT = 0.74;
 /** 水紋從落水到散完要幾秒 */
 export const RIPPLE = 4.6;
 /** 走過的路留多長，以身長計 */
-export const TRAIL = 3.4;
+const TRAIL = 3.4;
 
 export interface Swimmer { orbit: Orbit; path: Point[]; x: number; y: number; heading: number; far: number; pace: number; angle: number; /** 剛咬到時甩頭，1 慢慢變 0 */ shake: number; /** 咬完先往前衝，過一下才回頭 */ rest: number; speed: number; /** 現在決定怎麼轉、游多快 */ turn: number; ease: number; think: number }
 

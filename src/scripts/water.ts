@@ -29,7 +29,7 @@ const sin = (v: number) => TABLE[(v * TURN) & (SIZE - 1)];
 const cos = (v: number) => TABLE[(v * TURN + SIZE / 4) & (SIZE - 1)];
 
 /** 回傳字元與深淺（0 最深）的編號 */
-export type Paint = (glyph: string, tone: number, colour: Colour) => number;
+type Paint = (glyph: string, tone: number, colour: Colour) => number;
 type Colour = 'water' | 'indigo' | 'moss' | 'foam' | 'glint' | 'dusk';
 
 export function makeWater(paint: Paint) {

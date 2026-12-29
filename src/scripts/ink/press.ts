@@ -12,7 +12,7 @@ import { GRAIN, SOAK } from './soak';
 
 const { max } = Math;
 
-export interface Sheet {
+interface Sheet {
   columns: number; rows: number;
   /** 一格字的實際像素 */
   tile: [number, number];
@@ -39,7 +39,7 @@ export interface Dress {
   /** 小魚的各種姿勢 */
   fry: OffscreenCanvas;
 }
-export interface Press {
+interface Press {
   /** 把一套送進顯示卡，回傳「換上去」的動作 */
   tailor(dress: Dress): () => void;
   draw(ink: Float32Array, red: Float32Array, shadow: Float32Array): void; take(fish: Stamp[], dots: Float32Array): ImageBitmap | undefined;

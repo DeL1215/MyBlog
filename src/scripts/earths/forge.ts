@@ -18,7 +18,7 @@ const LETTERS = [...GLYPHS, '*'];
 const FREE = 255;
 
 export interface Letter { index: number; column: number; row: number }
-export interface Plate {
+interface Plate {
   /** 一格字的實際像素 */
   tile: [number, number];
   font: string;
@@ -34,7 +34,7 @@ export interface Dress {
   sign: OffscreenCanvas;
   person: OffscreenCanvas | null; personAt: [number, number];
 }
-export interface Forge extends Brush {
+interface Forge extends Brush {
   /** 現在穿的這一套 */
   look: Look;
   /** 備好另一套，不影響現在的畫面 */

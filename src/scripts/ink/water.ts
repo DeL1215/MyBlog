@@ -13,7 +13,7 @@ const [AHEAD_X, AHEAD_Y] = [0.17, 0.985];
 
 /** 推開水的東西：沿著脊椎的點，half 是那一點的半寬，near 是往外影響多遠 */
 export interface Push { x: number; y: number; half: number; near: number; strength: number; /** 這裡要留白：字浮出來的地方 */ calm?: boolean }
-export interface Ring { x: number; y: number; age: number }
+interface Ring { x: number; y: number; age: number }
 
 export function makeWater({ columns, rows, tile, fine, tall, size }: { columns: number; rows: number; tile: [number, number]; fine: number; tall: number; size: number }) {
   const count = columns * rows;

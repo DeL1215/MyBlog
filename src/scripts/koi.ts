@@ -20,7 +20,7 @@ export interface Koi {
   goal: Point & { until: number };
 }
 
-export const JOINTS = 18;
+const JOINTS = 18;
 const TAU = Math.PI * 2;
 /** 每條魚的身長，由大到小差約四倍 */
 const LENGTHS = [460, 150, 265, 125, 200, 310, 135, 172];
@@ -33,7 +33,7 @@ const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v))
 const OUTLINE = [[0, 0.02], [0.02, 0.046], [0.06, 0.066], [0.13, 0.083], [0.24, 0.1], [0.36, 0.105], [0.5, 0.095], [0.66, 0.069], [0.8, 0.043], [0.92, 0.028], [1, 0.03]];
 
 /** 身體在 t（0 頭、1 尾）的半寬 */
-export function halfWidth(length: number, t: number) {
+function halfWidth(length: number, t: number) {
   let i = 1;
   while (i < OUTLINE.length - 1 && OUTLINE[i][0] < t) i++;
   const [[t0, w0], [t1, w1]] = [OUTLINE[i - 1], OUTLINE[i]];
@@ -42,7 +42,7 @@ export function halfWidth(length: number, t: number) {
 }
 
 /** 兩條魚身體之間最近的空隙；小於 0 就是疊到了。 */
-export function clearance(a: Koi, b: Koi) {
+function clearance(a: Koi, b: Koi) {
   let best = { gap: Infinity, dx: 1, dy: 0 };
   const [first, second] = [a.spine[8], b.spine[8]];
   if (Math.hypot(first.x - second.x, first.y - second.y) > (a.length + b.length) * 0.75 + 120) return best;

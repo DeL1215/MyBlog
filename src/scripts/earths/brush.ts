@@ -9,7 +9,7 @@ export type Spot = [number, number];
 export interface Blast { earth: Earth | null; at: Spot; age: number; big: boolean; seed: number; settled?: boolean }
 /** pixels 每四個數字一點：第幾個像素、裂口多深、邊緣多深、離起點多遠 */
 export interface Crack { pixels: Float32Array; length: number; open: number; hold: number; heal: number; rest: number; age: number; seed: number }
-export interface Rock { side: number; size: number; seed: number; age: number }
+interface Rock { side: number; size: number; seed: number; age: number }
 /** 船在哪裡、船頭朝哪（cos、sin） */
 export type Heading = [x: number, y: number, cos: number, sin: number];
 

@@ -10,7 +10,7 @@ export interface Jobs {
   /** 每一隻：身長、紋路、留白、多乾、多密 */
   sharks: { ask: [length: number, seed: number, gap: number, dry: number, pitch: number][]; get: Print[] };
 }
-export type Job = keyof Jobs;
+type Job = keyof Jobs;
 export interface Question<K extends Job = Job> { job: K; ask: Jobs[K]['ask'] }
 
 const makers: { [K in Job]: (ask: Jobs[K]['ask']) => Jobs[K]['get'] } = {

@@ -3,7 +3,7 @@ import { answer } from '../ascii/aside';
 import { loadGlobes } from './globe';
 import { blow, paintScene } from './sky';
 
-export interface Request { width: number; height: number; day: boolean; source: string }
+interface Request { width: number; height: number; day: boolean; source: string }
 
 answer<Request>(async ({ width, height, day, source }) => {
   const scene = paintScene(width, height, day, await loadGlobes(source));

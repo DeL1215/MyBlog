@@ -13,7 +13,7 @@ export interface Earth { side: 0 | 1; x: number; y: number }
 export type Mark = [glyph: string, colour: string] | null;
 
 /** 地面上會動的一格 */
-export interface Patch { at: number; column: number; row: number; kind: 'water' | 'grass' | 'blade' | 'flower' }
+interface Patch { at: number; column: number; row: number; kind: 'water' | 'grass' | 'blade' | 'flower' }
 
 export interface Scene {
   width: number;

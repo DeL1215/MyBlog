@@ -1,5 +1,6 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
+import slimFonts from './tools/slim-fonts.mjs';
 
 const base = '/MyBlog';
 
@@ -8,7 +9,7 @@ export default defineConfig({
   base,
   devToolbar: { enabled: false },
   markdown: { syntaxHighlight: false },
-  integrations: [sitemap()],
+  integrations: [sitemap(), slimFonts()],
   // 舊版網站的頁面都併到首頁
   redirects: {
     '/about': `${base}/`,

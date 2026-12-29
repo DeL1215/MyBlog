@@ -447,6 +447,15 @@ serve(async ({ width, height, day, ratio, rush }): Promise<Stage> => {
         }
       }
     }
+    // 落下去的那一點：頓筆，中間很快退開
+    for (const { x, y, age, lean } of swim.ripples) if (age < 0.34) {
+      const r = (13 + 60 * age) * max(0.62, size);
+      const [hx, hy] = [x + cos(lean) * r * 0.2, y + sin(lean) * r * 0.2];
+      for (let q = 0, steps = ceil(r * 3); q < steps; q++) {
+        const a = (q / steps) * 2 * PI;
+        for (let d = r * smooth(0.05, 0.3, age); d < r; d += 2.4) dab(ink, hx + cos(a) * d, hy + sin(a) * d, 2.2, 0.95 * (1 - smooth(0.16, 0.34, age)));
+      }
+    }
     // 皇冠一樣的水花：從落點往外撇的短筆，起筆重、收筆尖
     for (const { x, y, age, lean, seed } of swim.ripples) if (age < 0.75) {
       const count = small ? 9 : 13;
@@ -464,10 +473,11 @@ serve(async ({ width, height, day, ratio, rush }): Promise<Stage> => {
     for (const { x, y, fromX, fromY, age, air, size: r } of swim.drops) {
       if (age < 0) {
         const t = 1 + age / air;
-        dab(ink, fromX + (x - fromX) * t, fromY + (y - fromY) * t - sin(t * PI) * 16 * size, r * (1 + 0.5 * sin(t * PI)), 0.92);
+        if (t < 0) continue;
+        dab(ink, fromX + (x - fromX) * t, fromY + (y - fromY) * t - sin(t * PI) * (6 + 6 * r) * size, r * (1 + 0.5 * sin(t * PI)), 0.92);
         continue;
       }
-      const wide = (4 + 22 * (1 - exp(-age * 2.4))) * max(0.62, size);
+      const wide = (4 + (16 + 4 * r) * (1 - exp(-age * 2.4))) * max(0.62, size);
       const v = 0.9 * (1 - smooth(0.2, 1, age / DRIP));
       for (let q = 0, steps = ceil((2 * PI * wide) / 1.8); q < steps; q++) {
         const a = (q / steps) * 2 * PI;
@@ -515,26 +525,50 @@ serve(async ({ width, height, day, ratio, rush }): Promise<Stage> => {
     }
   }
   function drawFlights() {
-    // 從手邊拋出去：先往上一點再加速掉下來，離眼睛近所以大；一路拍尾巴，甩出幾滴墨
-    for (const { x, y, fromX, fromY, angle, age, beat } of swim.prey) if (age < 0) {
+    // 從手邊甩出去：先往上一點再加速掉下來，離眼睛近所以大；身後拖一筆飛白，最後頭朝下扎進水裡
+    const lift = 104 * max(0.6, size);
+    const up = (t: number) => (1 - t) * (1 + 2.1 * t);
+    for (const { x, y, fromX, fromY, angle, age, beat } of swim.prey) if (age < 0.3) {
       const now = 1 + age / FLIGHT;
-      const up = (t: number) => 1 + 0.8 * t - 1.8 * t * t;
-      const place = (t: number): [number, number] => [fromX + (x - fromX) * t, fromY + (y - fromY) * t - up(t) * 92 * max(0.6, size)];
-      for (let k = 0; k < 7; k++) {
-        const born = 0.08 + 0.12 * k;
-        const t = (now - born) / 0.4;
+      const place = (t: number): [number, number] => [fromX + (x - fromX) * t, fromY + (y - fromY) * t - up(t) * lift];
+      // 那一筆：靠近魚的地方飽滿，後面收尖、斷成幾絲；魚下水以後，剩下的也跟著收進去
+      const [tail, head] = [max(0.05, now - 0.46), min(1, now) - 0.03];
+      const [nowX, nowY] = place(min(1, now));
+      // 從尾巴後面才開始，不蓋到魚
+      const clear = age < 0 ? fryLong * (0.95 + 1.25 * up(now)) * 0.5 : 0;
+      for (let t = tail; t < head; t += 0.0065) {
+        const p = (t - tail) / (now - tail);
+        const [px, py] = place(t);
+        if (hypot(px - nowX, py - nowY) < clear) break;
+        const [qx, qy] = place(t + 0.01);
+        const run = hypot(qx - px, qy - py) || 1;
+        const half = (2 + 6.5 * p) * (0.55 + 0.6 * up(t)) * max(0.62, size);
+        for (let n = -2; n <= 2; n++) {
+          const dry = noise(t * 9 + n * 3.7, beat * 5 + n, 6.3) - 0.34 * (1 - p);
+          if (dry < 0.17) continue;
+          const aside = (n / 2) * half;
+          dab(ink, px - ((qy - py) / run) * aside, py + ((qx - px) / run) * aside, max(0.9, half * 0.3), 0.7 * smooth(0, 0.6, p) * smooth(0.17, 0.4, dry));
+        }
+      }
+      if (age >= 0) continue;
+      // 甩出去的幾滴墨，順著原本的方向飛一小段
+      for (let k = 0; k < 5; k++) {
+        const born = 0.06 + 0.13 * k;
+        const t = (now - born) / 0.42;
         if (t <= 0 || t >= 1) continue;
         const [px, py] = place(born);
         const luck = speckle(floor(beat * 40) & 255, k) - 0.5;
-        dab(ink, px + luck * 46 * size * t, py + (18 + 70 * t) * t * size, (2.2 + 3.4 * abs(luck)) * max(0.7, size) * (1 - 0.5 * t), 0.95 * (1 - t * t));
+        dab(ink, px + (luck * 80 + (x - fromX) * 0.12) * t, py + (90 * t - 40) * t * size, (1.8 + 3 * abs(luck)) * max(0.7, size) * (1 - 0.5 * t), 0.9 * (1 - t * t));
       }
       const [px, py] = place(now);
       const [ax, ay] = place(now - 0.03);
-      const along = atan2(py - ay, px - ax) + 0.7 * sin(now * 10 + beat) * (1 - now);
+      const along = atan2(py - ay, px - ax);
       const toward = atan2(sin(angle - along), cos(angle - along));
-      const long = fryLong * (1 + 1.15 * up(now));
-      const heading = along + toward * smooth(0.55, 1, now);
-      shoals.push(fry.stamp({ x: px + cos(heading) * long * 0.5, y: py + sin(heading) * long * 0.5, angle: heading, long, lean: 0.85 * sin(age * 34 + beat), alpha: FAINT * smooth(0, 0.14, now) }));
+      const heading = along + toward * smooth(0.6, 1, now) + 0.35 * sin(now * 9 + beat) * (1 - now);
+      // 最後一段是正對著水面往下鑽，看起來會變短
+      const dive = smooth(0.78, 1, now);
+      const long = fryLong * (0.95 + 1.25 * up(now)) * (1 - 0.42 * dive);
+      shoals.push(fry.stamp({ x: px + cos(heading) * long * 0.5, y: py + sin(heading) * long * 0.5, angle: heading, long, lean: (0.8 - 0.5 * dive) * sin(age * 30 + beat), alpha: (FAINT + 0.12) * smooth(0, 0.1, now) * (1 - 0.35 * dive) }));
     }
   }
 
@@ -582,10 +616,10 @@ serve(async ({ width, height, day, ratio, rush }): Promise<Stage> => {
     }
     drawSplashes();
     for (const fish of swim.prey) if (fish.age >= 0) {
-      const { x, y, angle, age, size: left } = fish;
-      // 落水先沉下去、被水壓扁一點，再浮上來游
-      const sunk = left < 1 ? 0 : smooth(0, 0.12, age) * (1 - smooth(0.25, 0.7, age));
-      placeFry({ x, y, angle, long: fryLong * (0.35 + 0.65 * left) * (1 - 0.22 * sunk), lean: left < 1 ? 0.3 : bend(fish), alpha: FAINT * (1 - 0.5 * sunk) });
+      const { x, y, angle, age } = fish;
+      // 扎下去以後從深處浮上來：越來越大、越來越清楚
+      const risen = smooth(0.06, 0.72, age);
+      placeFry({ x, y, angle, long: fryLong * (0.56 + 0.44 * risen), lean: bend(fish), alpha: FAINT * risen });
     }
     const heroes = sharks.filter(({ near }) => near);
     drawWakes();
@@ -596,12 +630,10 @@ serve(async ({ width, height, day, ratio, rush }): Promise<Stage> => {
     for (const shark of heroes) sweep(shark.swimmer, 1, shark);
     for (const { print, spine, stain } of heroes) stamp(print, spine, 1, 0.03, stain);
     drawFlights();
-    for (const { x, y, size: r, age, life, red: bloody } of swim.specks) {
+    for (const { x, y, size: r, age, life } of swim.specks) {
       const v = 0.95 * (1 - smooth(0.35, 1, age / life));
-      if (bloody) {
-        const [px, py] = [floor((x * sx) / 2), floor((y * sy) / 2)];
-        if (px > 0 && py > 0 && px < wide / 2 - 1 && py < high / 2 - 1) for (const at of [0, 1, r > 3 ? wide / 2 : 0, r > 3 ? wide / 2 + 1 : 0]) red[py * (wide / 2) + px + at] = max(red[py * (wide / 2) + px + at], v);
-      } else dab(ink, x, y, r, v);
+      const [px, py] = [floor((x * sx) / 2), floor((y * sy) / 2)];
+      if (px > 0 && py > 0 && px < wide / 2 - 1 && py < high / 2 - 1) for (const at of [0, 1, r > 3 ? wide / 2 : 0, r > 3 ? wide / 2 + 1 : 0]) red[py * (wide / 2) + px + at] = max(red[py * (wide / 2) + px + at], v);
     }
 
     if (press) {
@@ -706,7 +738,7 @@ serve(async ({ width, height, day, ratio, rush }): Promise<Stage> => {
 
   const [tooth, fibre, prints] = await Promise.all(making);
   prints.forEach((print, i) => { sharks[i].print = print; });
-  const poses = fry.sheet(paint.ink);
+  const poses = fry.sheet(paint.ink, pick);
   dressed({ ...paint, colours: mixes, tooth, seal, fry: poses });
   const press = await pressing;
   /** 深淺兩套紙和顏色，換色時直接換上去 */
@@ -716,7 +748,7 @@ serve(async ({ width, height, day, ratio, rush }): Promise<Stage> => {
     const old = wardrobe.get(day);
     if (old) return old;
     const next = ready('tooth', toothOf(day))
-      .then((tooth) => press!.tailor({ ...paintOf(day), colours: mixesOf(paintOf(day)), tooth, seal: makeSeal(day), fry: fry.sheet(paintOf(day).ink) }));
+      .then((tooth) => press!.tailor({ ...paintOf(day), colours: mixesOf(paintOf(day)), tooth, seal: makeSeal(day), fry: fry.sheet(paintOf(day).ink, pick) }));
     wardrobe.set(day, next);
     next.catch(() => wardrobe.delete(day));
     return next;

@@ -5,10 +5,9 @@ import { dart, newDart, type Dart } from './dart';
 const { abs, atan2, cos, exp, hypot, max, min, PI, random, sin } = Math;
 
 export interface Point { x: number; y: number; /** 到這裡為止總共游了多遠 */ far: number; /** 這一段游得多快，1 是平常 */ pace: number }
-/** size 1 是整隻，被咬過就剩一截 */
-export interface Prey extends Dart { /** 從哪裡丟過來 */ fromX: number; fromY: number; /** 被咬剩的那截漂多快 */ dx: number; dy: number; size: number }
-/** 濺開的墨點、魚的碎屑、落水的水紋 */
-export interface Speck { x: number; y: number; dx: number; dy: number; size: number; age: number; life: number; red: boolean }
+export interface Prey extends Dart { /** 從哪裡丟過來 */ fromX: number; fromY: number }
+/** 咬下去濺開的血點 */
+export interface Speck { x: number; y: number; dx: number; dy: number; size: number; age: number; life: number }
 export interface Ripple { x: number; y: number; age: number; /** 往哪個方向落下來的 */ lean: number; seed: number }
 /** 濺起來的水珠：age 是負的代表還在空中，落回水面點出一個小圈 */
 export interface Drop { x: number; y: number; fromX: number; fromY: number; age: number; air: number; size: number }
@@ -18,10 +17,8 @@ export const DRIP = 1.3;
 export interface Orbit { cx: number; cy: number; rx: number; ry: number; way: number; start: number; length: number; lap: number; /** 額外的小鯊魚，會消失 */ extra: boolean; hunts: boolean }
 
 const STEP = 5;
-/** 一隻小魚要幾口才吃完：一頭先咬，另一頭搶走剩下的 */
-const BITES = 2;
 /** 丟出去到落水要幾秒；這段時間小魚的 age 是負的 */
-export const FLIGHT = 0.8;
+export const FLIGHT = 0.74;
 /** 水紋從落水到散完要幾秒 */
 export const RIPPLE = 4.6;
 /** 走過的路留多長，以身長計 */
@@ -35,7 +32,7 @@ const BODY = [[0, 0.07], [0.12, 0.1], [0.24, 0.13], [0.34, 0.25], [0.44, 0.27], 
 export function startSwim(width: number, height: number, orbits: Orbit[]) {
   let time = 0;
   const prey: Prey[] = [];
-  /** 小魚挨了第一口的地方和鯊魚的方向，還沒交給畫面的 */
+  /** 小魚被吃掉的地方和鯊魚的方向，還沒交給畫面的 */
   const kills: { x: number; y: number; heading: number }[] = [];
   /** 血霧在哪；left 是還沒回來穿過去的主角 */
   let scent: { x: number; y: number; age: number; left: Swimmer[] } | undefined;
@@ -54,22 +51,12 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     shark.shake = 1;
     shark.rest = 0.75;
     const { x, y } = fish;
-    // 小魚多的時候一口一條，少的時候才搶
-    const last = fish.size <= 1 / BITES + 0.01 || prey.length > 2;
-    // 第一口就沒命了，剩下的只是在搶；血從這一刻開始散
-    if (fish.size === 1) kills.push({ x, y, heading: shark.heading });
-    for (let i = 0; i < 13; i++) {
+    // 一口就吃掉，只留下血
+    prey.splice(prey.indexOf(fish), 1);
+    kills.push({ x, y, heading: shark.heading });
+    for (let i = 0; i < 9; i++) {
       const [a, speed] = [random() * 2 * PI, (30 + random() * 160) * size];
-      specks.push({ x, y, dx: cos(a) * speed + cos(shark.heading) * 60 * size, dy: sin(a) * speed + sin(shark.heading) * 60 * size, size: (1.4 + random() ** 3 * 4.4) * max(0.6, size), age: 0, life: 1.4 + random() * 2.4, red: i % 3 > 0 });
-    }
-    if (last) prey.splice(prey.indexOf(fish), 1);
-    else {
-      // 剩下的半截被甩開一點，另一頭還有得搶
-      fish.size -= 1 / BITES;
-      const rival = swimmers.find((one) => one !== shark && one.orbit.hunts);
-      const a = rival ? atan2(rival.y - y, rival.x - x) + (random() - 0.5) * 0.8 : shark.heading;
-      fish.dx = cos(a) * 260 * size;
-      fish.dy = sin(a) * 260 * size;
+      specks.push({ x, y, dx: cos(a) * speed + cos(shark.heading) * 60 * size, dy: sin(a) * speed + sin(shark.heading) * 60 * size, size: (1.4 + random() ** 3 * 4.4) * max(0.6, size), age: 0, life: 1.4 + random() * 2.4 });
     }
   }
 
@@ -250,25 +237,17 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
       if (fish.age < 0) continue;
       if (flying) {
         splash(fish);
-        fish.speed = 60 * size;
+        // 帶著丟過來的衝勁往前滑
+        fish.speed = 260 * size;
       }
-      if (fish.size === 1) {
-        dart(fish, seconds, size, hunters, width, height);
-        continue;
-      }
-      // 剩下的半截只會漂，慢慢打轉
-      fish.angle += 0.5 * seconds;
-      fish.x = clamp(fish.x + fish.dx * seconds, 0, width);
-      fish.y = clamp(fish.y + fish.dy * seconds, 0, height);
+      dart(fish, seconds, size, hunters, width, height);
     }
     for (const list of [specks, ripples, drops]) for (const thing of list) thing.age += seconds;
     for (const dot of specks) {
       dot.x += dot.dx * seconds;
       dot.y += dot.dy * seconds;
-    }
-    for (const thing of [...specks, ...prey]) {
-      thing.dx *= slow;
-      thing.dy *= slow;
+      dot.dx *= slow;
+      dot.dy *= slow;
     }
     const drop = <T>(list: T[], gone: (thing: T) => boolean) => { for (let i = list.length; i--;) if (gone(list[i])) list.splice(i, 1); };
     drop(specks, ({ age, life }) => age > life);
@@ -291,10 +270,12 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     },
     toss(x: number, y: number) {
       if (prey.length > 23) return;
-      // 從畫面下方、看的人手邊拋出去
-      const [fromX, fromY] = [x + (random() - 0.5) * 420 * size, y + 340 * max(0.7, size)];
+      // 看的人坐在畫面中下方：丟到左邊就從右下甩過去，丟到右邊就從左下
+      const side = clamp((width / 2 - x) / (width * 0.2), -1, 1);
+      const swing = abs(side) > 0.35 ? side : random() < 0.5 ? -0.8 : 0.8;
+      const [fromX, fromY] = [x + swing * (210 + 70 * random()) * max(0.62, size), y + 330 * max(0.7, size)];
       // 順著丟過去的方向入水
-      prey.push({ ...newDart(x, y, atan2(y - fromY, x - fromX) + (random() - 0.5) * 0.5, -FLIGHT), fromX, fromY, dx: 0, dy: 0, size: 1 });
+      prey.push({ ...newDart(x, y, atan2(y - fromY, x - fromX) + (random() - 0.5) * 0.3, -FLIGHT), fromX, fromY });
     },
   };
 
@@ -302,6 +283,8 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
   function splash({ x, y, fromX, fromY }: Prey) {
     const lean = atan2(y - fromY, x - fromX);
     ripples.push({ x, y, age: 0, lean, seed: Math.floor(random() * 200) });
+    // 中間彈起來的那一滴，落下時點出第二圈
+    drops.push({ x: x + cos(lean) * 10 * size, y: y + sin(lean) * 10 * size, fromX: x, fromY: y, age: -0.72, air: 0.62, size: 5 * max(0.7, size) });
     for (let i = 0; i < 7; i++) {
       const a = lean + ((i + 0.2 + random() * 0.6) / 7 - 0.5) * 2 * PI;
       const far = (62 + 52 * random() + 44 * cos(a - lean)) * max(0.65, size);

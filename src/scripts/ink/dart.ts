@@ -1,5 +1,5 @@
 /**
- * 丟下水的小魚怎麼游：先被水拍得愣一下，接著嚇得亂竄，慢慢才定下來一甩一滑地游；鯊魚靠近又會慌起來。
+ * 丟下水的小魚怎麼游：先順著衝勁往前滑，浮上來就嚇得亂竄，慢慢才定下來一甩一滑地游；鯊魚靠近又會慌起來。
  * 每次都是先彎身轉頭、再甩尾衝出去，所以不會橫著平移。
  */
 import { clamp, smooth } from '../ascii/noise';
@@ -22,7 +22,7 @@ export interface Dart {
 }
 export interface Hunter { x: number; y: number; reach: number }
 
-export const newDart = (x: number, y: number, angle: number, age: number): Dart => ({ x, y, angle, speed: 0, turn: 0, wish: angle, hold: 0.18, effort: 0, beat: random() * 6, fear: 1, age });
+export const newDart = (x: number, y: number, angle: number, age: number): Dart => ({ x, y, angle, speed: 0, turn: 0, wish: angle, hold: 0.42, effort: 0, beat: random() * 6, fear: 1, age });
 
 export function dart(fish: Dart, dt: number, size: number, hunters: Hunter[], width: number, height: number) {
   // 最近的那頭鯊魚

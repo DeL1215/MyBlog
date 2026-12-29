@@ -1,25 +1,32 @@
 /**
- * 小魚就是一行字：><(((o>。每個字都看得清楚，一個一個排在脊椎上，身體一彎字就跟著轉。
- * 同時也是一筆：頭墨濕而重，往尾巴越來越乾，拖出飛白；底下一層淡墨微微滲開。
+ * 小魚和鯊魚是同一枝筆畫的：從上往下看，一片有濃有淡的墨，再用深淺不同的小字元堆出來。
+ * 字比鯊魚身上的小一號，所以胸鰭、鰓、分岔的尾巴都還看得清楚。
  * 每種彎法先畫好排成一列，游的時候挑一格，轉到要的方向貼上去。
  */
 import { clamp, noise, smooth, speckle, type Rgb } from '../ascii/noise';
 import { fit } from '../ascii/print';
+import { between } from './brush';
 import { wear } from './engrave';
 
-const { ceil, cos, PI, round, sin } = Math;
+const { abs, ceil, cos, floor, max, PI, round, sin } = Math;
 
 /** 幾種彎法；圖存成兩倍大，拋在空中放大時也清楚 */
 const [BENDS, SHARP] = [13, 2];
 /** 尾巴甩到最旁邊時偏多少（以身長計） */
 export const SWAY = 0.24;
-/** 從吻到尾：哪個字、在身體哪裡、括號那麼高的字是多高（以身長計） */
-const LETTERS: [glyph: string, at: number, size: number][] = [
-  ['>', 0.06, 0.44], ['o', 0.2, 0.42], ['(', 0.34, 0.44], ['(', 0.46, 0.42], ['(', 0.57, 0.34], ['<', 0.7, 0.46], ['>', 0.9, 0.74],
+/** 一個字多寬、多高（以身長計） */
+const GRAIN = [0.106, 0.166];
+/** 半寬，從吻到尾柄，以身長計 */
+const AT = [0, 0.03, 0.1, 0.2, 0.32, 0.45, 0.58, 0.7, 0.78];
+const HALF = [0.012, 0.05, 0.095, 0.125, 0.132, 0.115, 0.082, 0.045, 0.028];
+/** 胸鰭、腹鰭、尾鰭：沿身體的位置和橫向，以身長計；尾鰭一長一短 */
+const FINS = [
+  [[0.25, 0.09], [0.36, 0.2], [0.47, 0.265], [0.44, 0.17], [0.4, 0.1]],
+  [[0.25, -0.09], [0.35, -0.19], [0.45, -0.24], [0.43, -0.16], [0.4, -0.1]],
+  [[0.56, 0.07], [0.64, 0.135], [0.67, 0.12], [0.65, 0.05]],
+  [[0.56, -0.07], [0.63, -0.125], [0.66, -0.11], [0.65, -0.05]],
+  [[0.74, 0.03], [0.86, 0.1], [1.02, 0.215], [0.95, 0.09], [0.9, 0.005], [0.93, -0.07], [0.98, -0.165], [0.85, -0.085], [0.74, -0.03]],
 ];
-
-/** 淡墨的身形：在身體哪裡、半寬 */
-const WASH = [[0.01, 0.01], [0.08, 0.09], [0.2, 0.15], [0.34, 0.175], [0.48, 0.155], [0.62, 0.1], [0.75, 0.035], [0.8, 0.035], [0.98, 0.15]];
 
 /** 一尾要貼的樣子；x、y 是吻的位置，都是 CSS 像素 */
 export interface Fry { x: number; y: number; angle: number; long: number; lean: number; alpha: number }
@@ -34,70 +41,106 @@ export function makeFry(long: number, ratio: number) {
   return {
     cell,
     width: cell * BENDS,
-    /** 深淺色各一張 */
-    sheet(ink: Rgb) {
+    /** 深淺色各一張；pick 挑出最像那一格明暗的字 */
+    sheet(ink: Rgb, pick: (parts: number[]) => string) {
       const [w, h] = [cell * BENDS, cell];
       const layer = () => new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
-      const [wash, pen] = [layer(), layer()];
-      fit(pen, 100);
-      const { font } = pen;
-      pen.font = `bold ${font}`;
-      [pen.textAlign, pen.textBaseline] = ['center', 'middle'];
+      const [body, wash, pen] = [layer(), layer(), layer()];
       const tint = (alpha: number) => `rgb(${ink.join(' ')} / ${alpha})`;
-      for (let b = 0; b < BENDS; b++) {
-        const lean = (b / (BENDS - 1)) * 2 - 1;
-        const left = b * cell;
-        const spot = (s: number): [number, number, number] => [left + cell / 2 + (0.5 - s) * full, cell / 2 + lean * SWAY * s ** 2.2 * full, -2.2 * lean * SWAY * s ** 1.2];
-        // 淡墨的身形：頭頓下去墨最飽，往尾巴帶過去越來越淡
-        const load = wash.createLinearGradient(left + cell / 2 + full / 2, 0, left + cell / 2 - full / 2, 0);
-        load.addColorStop(0, tint(0.66));
-        load.addColorStop(0.35, tint(0.42));
-        load.addColorStop(1, tint(0.16));
-        wash.fillStyle = load;
-        wash.beginPath();
-        for (const side of [1, -1]) for (let k = 0; k < WASH.length; k++) {
-          const [at, half] = WASH[side > 0 ? k : WASH.length - 1 - k];
-          const [x, y] = spot(at);
-          wash.lineTo(x, y + side * half * full);
-        }
-        wash.fill();
-        for (const [n, [glyph, at, size]] of LETTERS.entries()) {
-          const [x, y, slope] = spot(at);
-          const turn = Math.atan(slope);
-          const zoom = (size * full) / 190;
-          pen.setTransform(cos(turn) * zoom, sin(turn) * zoom, -sin(turn) * zoom, cos(turn) * zoom, x, y);
-          pen.fillStyle = tint(1 - 0.07 * n);
-          pen.fillText(glyph, 0, 0);
-        }
-        // 收筆：幾根筆毛順著尾巴甩出去
-        pen.setTransform(1, 0, 0, 1, 0, 0);
-        pen.lineCap = 'round';
-        for (let n = 0; n < 9; n++) {
-          const side = (n / 8) * 2 - 1;
-          const [x, y] = spot(0.66 + 0.06 * speckle(n, 3));
-          const [tx, ty] = spot(0.98 + 0.13 * speckle(n, 5));
-          pen.strokeStyle = tint(0.2 + 0.45 * speckle(n, 7));
-          pen.lineWidth = (0.012 + 0.02 * speckle(n, 9)) * full;
-          pen.beginPath();
-          pen.moveTo(x, y + side * 0.05 * full);
-          pen.quadraticCurveTo((x + tx) / 2, (y + ty) / 2 + side * 0.03 * full, tx, ty + side * 0.17 * full);
-          pen.stroke();
+      const leans = Array.from({ length: BENDS }, (_, b) => (b / (BENDS - 1)) * 2 - 1);
+      const middle = (s: number, lean: number) => lean * SWAY * max(0, s) ** 2.2;
+      for (const [b, lean] of leans.entries()) {
+        const spot = (s: number, side: number): [number, number] => [b * cell + cell / 2 + (0.5 - s) * full, cell / 2 + (middle(s, lean) + side) * full];
+        body.beginPath();
+        for (let k = 0; k <= 24; k++) body.lineTo(...spot((k / 24) * 0.78, between((k / 24) * 0.78, AT, HALF)));
+        for (let k = 24; k >= 0; k--) body.lineTo(...spot((k / 24) * 0.78, -between((k / 24) * 0.78, AT, HALF)));
+        body.fill();
+        for (const fin of FINS) {
+          body.beginPath();
+          // 鰭的邊是弧的，不是尖角
+          for (const [k, [s, side]] of fin.entries()) {
+            const [from, to] = [spot(s, side), fin[k + 1] && spot((s + fin[k + 1][0]) / 2, (side + fin[k + 1][1]) / 2)];
+            if (!k) body.moveTo(...from);
+            else if (to) body.quadraticCurveTo(...from, ...to);
+            else body.lineTo(...from);
+          }
+          body.fill();
         }
       }
-      // 邊緣咬出參差；越往尾巴筆越乾，順著筆拖出飛白
-      wear(pen.canvas, ratio, 6.1, (x, y) => {
-        const back = 1 - ((x * ratio) % cell) / cell;
-        return 1 - (0.25 + 0.6 * back) * smooth(0.5, 0.72, noise(x / 11, y / 1.7, 3.4)) * smooth(0.25, 0.7, back);
-      });
-      // 淡墨滲進紙裡：縮小再放大，邊就軟了
-      const soft = new OffscreenCanvas(ceil(w / (3 * ratio)), ceil(h / (3 * ratio)));
+      // 邊緣咬出一點參差
+      wear(body.canvas, ratio, 6.1, () => 1);
+      const solid = body.getImageData(0, 0, w, h).data;
+
+      /** 這一點的墨多濃：頭和肩頓筆，兩側收邊，背脊透光，往尾巴越來越乾 */
+      const tone = (x: number, y: number) => {
+        if (x < 0 || y < 0 || x >= w || y >= h) return 0;
+        const filled = solid[(floor(y) * w + floor(x)) * 4 + 3] / 255;
+        if (!filled) return 0;
+        const b = floor(x / cell);
+        const s = 0.5 - (x - b * cell - cell / 2) / full;
+        const off = (y - cell / 2) / full - middle(s, leans[b]);
+        const half = between(s, AT, HALF);
+        const side = off / half;
+        // 鰭和尾巴是淡墨，順著鰭骨有一絲一絲的
+        if (abs(side) > 1.08 || s > 0.78) return filled * (0.34 + 0.34 * noise(s * 9 - abs(off) * 14, off * 44, 2.7));
+        const back = 1 - smooth(0.12, 0.62, abs(side + 0.16 * sin(s * 8)));
+        const load = 0.93 - 0.3 * smooth(0.3, 0.8, s) - 0.6 * back * smooth(0.12, 0.3, s) + 0.24 * (noise(s * 6, side * 2.2, 8.2) - 0.5);
+        // 鰓後面留一道白
+        const gill = 1 - smooth(0.008, 0.026, abs(s - 0.2 - 0.045 * (1 - side * side)));
+        return filled * clamp(load - 0.5 * gill * smooth(0.15, 0.5, abs(side)), 0.16, 1);
+      };
+
+      // 底下的淡墨：和字用同一份濃淡
+      const image = wash.createImageData(w, h);
+      for (let y = 0, at = 0; y < h; y++) for (let x = 0; x < w; x++, at += 4) {
+        const v = solid[at + 3] && tone(x, y);
+        if (!v) continue;
+        [image.data[at], image.data[at + 1], image.data[at + 2]] = ink;
+        image.data[at + 3] = 255 * (0.16 + 0.46 * v ** 1.5);
+      }
+      wash.putImageData(image, 0, 0);
+
+      const [gx, gy] = GRAIN.map((part) => part * full);
+      fit(pen, gx);
+      pen.font = `bold ${pen.font}`;
+      for (let b = 0; b < BENDS; b++) for (let j = 0; j < cell / gy; j++) for (let i = 0; i < cell / gx; i++) {
+        const [x, y] = [b * cell + i * gx, j * gy];
+        const parts = Array.from({ length: 6 }, (_, n) => tone(x + ((n & 1) * 0.46 + 0.27) * gx, y + ((n >> 1) * 0.32 + 0.18) * gy));
+        const most = max(...parts);
+        if (most < 0.08) continue;
+        pen.fillStyle = tint(0.55 + 0.45 * most);
+        pen.fillText(pick(parts), x + gx / 2, y + gy * 0.52);
+      }
+      // 字不超出身形，輪廓才清楚
+      pen.globalCompositeOperation = 'destination-in';
+      pen.drawImage(body.canvas, 0, 0);
+      pen.globalCompositeOperation = 'source-over';
+      // 收筆：幾根筆毛順著尾巴甩出去
+      pen.lineCap = 'round';
+      for (const [b, lean] of leans.entries()) for (let n = 0; n < 6; n++) {
+        const side = (n / 5) * 2 - 1;
+        const to = 1 + 0.14 * speckle(n, 5);
+        const place = (s: number, off: number): [number, number] => [b * cell + cell / 2 + (0.5 - s) * full, cell / 2 + (middle(s, lean) + off) * full];
+        pen.strokeStyle = tint(0.16 + 0.3 * speckle(n, 7));
+        pen.lineWidth = (0.01 + 0.012 * speckle(n, 9)) * full;
+        pen.beginPath();
+        pen.moveTo(...place(0.86, side * 0.07));
+        pen.lineTo(...place(to, side * 0.19));
+        pen.stroke();
+      }
+
+      // 淡墨滲進紙裡：縮小再放大，邊就軟了；和鯊魚一樣外面有一圈暈
+      const soft = new OffscreenCanvas(ceil(w / (4 * ratio)), ceil(h / (4 * ratio)));
       const thin = soft.getContext('2d')!;
       thin.imageSmoothingQuality = 'high';
       thin.drawImage(wash.canvas, 0, 0, soft.width, soft.height);
       const both = new OffscreenCanvas(w, h);
       const out = both.getContext('2d')!;
       out.imageSmoothingQuality = 'high';
+      out.globalAlpha = 0.6;
       out.drawImage(soft, 0, 0, w, h);
+      out.drawImage(wash.canvas, 0, 0);
+      out.globalAlpha = 1;
       out.drawImage(pen.canvas, 0, 0);
       return both;
     },

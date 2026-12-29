@@ -7,7 +7,7 @@ import { clamp } from './noise';
 /** 卡片在畫面上的位置（CSS 像素） */
 interface Pane { left: number; top: number; right: number; bottom: number }
 /** source 是這種深淺色要下載的圖，other 是另一種的 */
-export interface Build { type: 'build'; id: number; width: number; height: number; day: boolean; ratio: number; source: string; other: string; /** 網頁剛打開、還沒有別的場景在動：不用怕吵到誰，越快越好 */ rush: boolean }
+export interface Build { type: 'build'; id: number; width: number; height: number; day: boolean; ratio: number; source: string; other: string; /** 有人在等這個場景：越快越好 */ rush: boolean }
 export type Order =
   | Build
   | { type: 'cover'; panes: Pane[]; radius: number }

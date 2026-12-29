@@ -517,7 +517,7 @@ serve(async ({ width, height, day, ratio, rush }): Promise<Stage> => {
       pool(shadow, fromX + (x - fromX) * t, fromY + (y - fromY) * t, (64 - 40 * t) * max(0.62, size), 0.12 + 0.6 * t * t);
     }
     // 急著竄的時候，身後帶一點淡墨
-    for (const { x, y, angle, age, effort } of swim.prey) if (age > 0.2 && effort > 0.05) for (const back of [0.5, 1.1, 1.7]) pool(shadow, x - cos(angle) * fryLong * back, y - sin(angle) * fryLong * back, fryLong * (0.34 + 0.16 * back), 0.62 * effort * (1.2 - 0.5 * back));
+    for (const { x, y, angle, age, effort, gone } of swim.prey) if (age > 0.2 && effort > 0.05) for (const back of [0.5, 1.1, 1.7]) pool(shadow, x - cos(angle) * fryLong * back, y - sin(angle) * fryLong * back, fryLong * (0.34 + 0.16 * back), 0.62 * effort * (1 - gone) * (1.2 - 0.5 * back));
     // 落水的地方暈開一灘墨，慢慢變大變淡
     for (const { x, y, age, lean } of swim.ripples) {
       const wide = (22 + 74 * (1 - exp(-age * 1.5))) * max(0.62, size);
@@ -616,10 +616,10 @@ serve(async ({ width, height, day, ratio, rush }): Promise<Stage> => {
     }
     drawSplashes();
     for (const fish of swim.prey) if (fish.age >= 0) {
-      const { x, y, angle, age } = fish;
+      const { x, y, angle, age, gone } = fish;
       // 扎下去以後從深處浮上來：越來越大、越來越清楚
       const risen = smooth(0.06, 0.72, age);
-      placeFry({ x, y, angle, long: fryLong * (0.56 + 0.44 * risen), lean: bend(fish), alpha: FAINT * risen });
+      placeFry({ x, y, angle, long: fryLong * (0.56 + 0.44 * risen), lean: bend(fish), alpha: FAINT * risen * (1 - smooth(0, 1, gone)) });
     }
     const heroes = sharks.filter(({ near }) => near);
     drawWakes();

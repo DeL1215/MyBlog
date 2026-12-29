@@ -1,10 +1,11 @@
 --- a/src/components/Backdrop.astro
 +++ b/src/components/Backdrop.astro
-@@ -2,6 +2,7 @@
+@@ -2,7 +2,8 @@
  <canvas class="water" aria-hidden="true"></canvas>
  <canvas class="ascii earths" aria-hidden="true"></canvas>
  <canvas class="ascii ink" aria-hidden="true"></canvas>
 +<canvas class="ascii sharks" aria-hidden="true"></canvas>
+ <div class="veil" aria-hidden="true"></div>
  
  <script>
    import { startPond, type Backdrop } from '../scripts/backdrop';
@@ -23,8 +24,8 @@
 -  :global([data-backdrop='earths']) > :global(body) .earths, :global([data-backdrop='ink']) > :global(body) .ink { visibility: visible; opacity: 1; transition: opacity .5s ease; }
 +  :global([data-backdrop='earths']) > :global(body) .earths, :global([data-backdrop='ink']) > :global(body) .ink, :global([data-backdrop='sharks']) > :global(body) .sharks { visibility: visible; opacity: 1; transition: opacity .5s ease; }
    :global(:not([data-backdrop]):not([data-scene='pond'])) > :global(body) :is(.lake, .water) { visibility: hidden; }
-   @media (prefers-reduced-motion: reduce) { canvas { transition: none !important; } }
- </style>
+   /* 還沒準備好的場景先用一張很小的預覽放大；水墨是攤開一張紙，墨再浮上來 */
+   .veil { position: fixed; z-index: -1; inset: -40px; background: var(--preview) center / cover; filter: blur(12px); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .45s ease, visibility 0s .45s; }
 --- a/src/components/Toolbar.astro
 +++ b/src/components/Toolbar.astro
 @@ -34,7 +34,7 @@

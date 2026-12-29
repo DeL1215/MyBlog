@@ -2,6 +2,7 @@
 <canvas class="water" aria-hidden="true"></canvas>
 <canvas class="ascii earths" aria-hidden="true"></canvas>
 <canvas class="ascii ink" aria-hidden="true"></canvas>
+<div class="veil" aria-hidden="true"></div>
 
 <script>
   import { startPond, type Backdrop } from '../scripts/backdrop';
@@ -20,9 +21,14 @@
   const get = (name: string) => (made[name] ??= makers[name]());
   let active: Backdrop | undefined;
 
+  let slow = 0;
   /** 新場景好了才換上去，在那之前舊的繼續動 */
   async function change() {
     const name = current();
+    clearTimeout(slow);
+    // 沒有馬上好，就先蓋上那個場景的模糊預覽，按下去才不會像沒反應
+    if (active && root.dataset.backdrop !== name) slow = window.setTimeout(() => { root.dataset.veil = name; }, 60);
+    else delete root.dataset.veil;
     try {
       const scene = await get(name);
       // 準備的時候可能又切走了
@@ -35,9 +41,12 @@
       }
       const old = active;
       active = scene;
+      clearTimeout(slow);
       root.dataset.backdrop = name;
+      // 預覽底下先換好真正的畫面，再把預覽淡掉
+      if (root.dataset.veil) requestAnimationFrame(() => requestAnimationFrame(() => { if (name === current()) delete root.dataset.veil; }));
       if (old && old !== scene) setTimeout(() => { if (active !== old) old.hide(); }, 520);
-      prepare();
+      prepare(old ? 600 : 0);
     } catch (error) {
       // 下載失敗就回到池塘
       delete made[name];
@@ -46,28 +55,30 @@
     }
   }
 
-  /** 沒事做的時候先備好下一個場景；開了省流量就等按下去才下載 */
+  /** 先備好其他場景，下一個優先；開了省流量就等按下去才下載，記憶體小的裝置只備下一個 */
   let wait = 0;
-  function prepare() {
+  const { connection, deviceMemory = 8 } = navigator as { connection?: { saveData?: boolean }; deviceMemory?: number };
+  const loaded = new Promise((done) => { if (document.readyState === 'complete') done(true); else addEventListener('load', done, { once: true }); });
+  function prepare(after = 1500) {
     clearTimeout(wait);
-    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-    wait = window.setTimeout(() => {
+    if (connection?.saveData) return;
+    wait = window.setTimeout(async () => {
+      await loaded;
       const names = Object.keys(makers);
-      const next = names[(names.indexOf(current()) + 1) % names.length];
-      const begin = async () => {
+      const from = current();
+      for (let step = 1; step < (deviceMemory < 4 ? 2 : names.length); step++) {
+        const next = names[(names.indexOf(from) + step) % names.length];
         try {
           const scene = await get(next);
-          if (next === current()) return;
-          scene.hide();
+          if (from !== current()) return;
           await scene.warm();
         } catch { delete made[next]; }
-      };
-      if ('requestIdleCallback' in window) requestIdleCallback(begin, { timeout: 3000 });
-      else begin();
-    }, 1500);
+        if (from !== current()) return;
+      }
+    }, after);
   }
-  new MutationObserver(prepare).observe(root, { attributeFilter: ['data-theme'] });
-  addEventListener('resize', prepare);
+  new MutationObserver(() => prepare()).observe(root, { attributeFilter: ['data-theme'] });
+  addEventListener('resize', () => prepare());
   change();
   new MutationObserver(change).observe(root, { attributeFilter: ['data-scene'] });
   new MutationObserver(() => active?.pause(root.dataset.motion === 'paused')).observe(root, { attributeFilter: ['data-motion'] });
@@ -85,5 +96,18 @@
   :global([data-backdrop='pond']) > :global(body) .ascii { transition: visibility 0s .5s, opacity .5s ease; }
   :global([data-backdrop='earths']) > :global(body) .earths, :global([data-backdrop='ink']) > :global(body) .ink { visibility: visible; opacity: 1; transition: opacity .5s ease; }
   :global(:not([data-backdrop]):not([data-scene='pond'])) > :global(body) :is(.lake, .water) { visibility: hidden; }
-  @media (prefers-reduced-motion: reduce) { canvas { transition: none !important; } }
+  /* 還沒準備好的場景先用一張很小的預覽放大；水墨是攤開一張紙，墨再浮上來 */
+  .veil { position: fixed; z-index: -1; inset: -40px; background: var(--preview) center / cover; filter: blur(12px); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .45s ease, visibility 0s .45s; }
+  :global([data-veil]) > :global(body) .veil, :global(:not([data-backdrop]):not([data-scene='pond'])) > :global(body) .veil { opacity: 1; visibility: visible; transition: opacity .16s ease; }
+  :global([data-veil]) > :global(body) canvas { transition: none !important; }
+  :global([data-scene='pond']) { --preview: linear-gradient(var(--water), var(--water)); }
+  :global([data-scene='earths']) { --preview: url('../scripts/earths/preview-light-wide.webp'); }
+  :global([data-scene='ink']) { --preview: linear-gradient(rgb(231 228 217), rgb(231 228 217)); }
+  :global([data-scene='earths'][data-theme='dark']) { --preview: url('../scripts/earths/preview-dark-wide.webp'); }
+  :global([data-scene='ink'][data-theme='dark']) { --preview: linear-gradient(rgb(22 24 28), rgb(22 24 28)); }
+  @media (max-aspect-ratio: 1) {
+    :global([data-scene='earths']) { --preview: url('../scripts/earths/preview-light-tall.webp'); }
+    :global([data-scene='earths'][data-theme='dark']) { --preview: url('../scripts/earths/preview-dark-tall.webp'); }
+  }
+  @media (prefers-reduced-motion: reduce) { .veil, canvas { transition: none !important; } }
 </style>

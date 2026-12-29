@@ -21,6 +21,8 @@ interface Bloom {
 
 /** 一滴從落下到完全看不見要幾秒 */
 const LIFE = 11;
+/** 同時最多幾滴；再多，最早的就散快一點 */
+const MOST = 3;
 /** 有多少色粉是排成細絲的，排成幾條 */
 const [SILK, STRANDS] = [0.36, 7];
 /** 漩渦圖一邊幾格；走出去就從另一邊反著回來 */
@@ -142,7 +144,7 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
     /** 一滴落在 (x, y)；heading 是鯊魚咬過去的方向，血多半往那邊甩 */
     drop(x: number, y: number, heading: number) {
       // 一口氣丟很多隻時，每一滴少用一點色粉
-      const count = blooms.length > 3 ? 1300 : 2800;
+      const count = blooms.length > 2 ? 1300 : 2800;
       const dust = new Float32Array(count * 4);
       const seed = random() * 90;
       const silk = floor(dust.length * SILK / 4) * 4;
@@ -171,7 +173,7 @@ export function makeMist(wide: number, high: number, stepX: number, stepY: numbe
       if (!seconds) return;
       beat++;
       for (let n = blooms.length; n--;) {
-        blooms[n].age += seconds;
+        blooms[n].age += seconds * (blooms.length - n > MOST ? 3 : 1);
         if (blooms[n].age > LIFE) blooms.splice(n, 1);
         else drift(blooms[n], seconds, pulls);
       }

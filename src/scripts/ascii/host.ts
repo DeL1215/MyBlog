@@ -53,7 +53,7 @@ export function startAscii(canvas: HTMLCanvasElement, still: boolean, worker: Wo
       worn = -1;
     }
     measure();
-    tell({ type: 'build', id: ++builds, width, height, day, ratio: min(devicePixelRatio, 2), rush: awake && !root.dataset.backdrop, source: new URL(source(day), location.href).href, other: new URL(source(!day), location.href).href });
+    tell({ type: 'build', id: ++builds, width, height, day, ratio: min(devicePixelRatio, 2), rush: awake && !art, source: new URL(source(day), location.href).href, other: new URL(source(!day), location.href).href });
     building = new Promise<void>((done, failed) => { settle = { done, failed }; });
     const mine = building;
     mine.catch(() => {}).then(() => { if (building === mine) building = undefined; });

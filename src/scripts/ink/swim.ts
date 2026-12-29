@@ -5,7 +5,7 @@ import { dart, newDart, type Dart } from './dart';
 const { abs, atan2, cos, exp, hypot, max, min, PI, random, sin } = Math;
 
 export interface Point { x: number; y: number; /** 到這裡為止總共游了多遠 */ far: number; /** 這一段游得多快，1 是平常 */ pace: number }
-interface Prey extends Dart { /** 從哪裡丟過來 */ fromX: number; fromY: number }
+interface Prey extends Dart { /** 從哪裡丟過來 */ fromX: number; fromY: number; /** 太多隻時最早的先離開：0 還在，慢慢變 1 就看不見了 */ gone: number }
 /** 咬下去濺開的血點 */
 export interface Speck { x: number; y: number; dx: number; dy: number; size: number; age: number; life: number }
 export interface Ripple { x: number; y: number; age: number; /** 往哪個方向落下來的 */ lean: number; seed: number }
@@ -21,6 +21,10 @@ const STEP = 5;
 export const FLIGHT = 0.74;
 /** 水紋從落水到散完要幾秒 */
 export const RIPPLE = 4.6;
+/** 水裡同時最多幾隻小魚、幾處水花；再丟，最早的就先淡掉 */
+const [MOST, SPLASHES] = [6, 3];
+/** 小魚淡掉要幾秒 */
+const LEAVE = 0.9;
 /** 走過的路留多長，以身長計 */
 const TRAIL = 3.4;
 
@@ -145,12 +149,13 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     const away = (thing: { x: number; y: number }, from: { x: number; y: number } = shark) => hypot(thing.x - from.x, thing.y - from.y);
     const rival = hunts ? swimmers.find((one) => one !== shark && one.orbit.hunts) : undefined;
     // 離另一頭比較近的讓給牠
-    const cost = (fish: Prey) => away(fish) + (rival && prey.length > 2 && away(fish, rival) < away(fish) ? length : 0);
-    if (hunts) for (const fish of prey) if (fish.age > 0.3 && (!target || cost(fish) < cost(target))) target = fish;
+    const here = prey.filter(({ gone }) => !gone);
+    const cost = (fish: Prey) => away(fish) + (rival && here.length > 2 && away(fish, rival) < away(fish) ? length : 0);
+    if (hunts) for (const fish of here) if (fish.age > 0.3 && (!target || cost(fish) < cost(target))) target = fish;
     // 小魚多就分頭吃，不用排隊
-    const feast = prey.length > 2;
+    const feast = here.length > 2;
     if (target && (!striker || striker.rest)) striker = shark.rest ? rival : rival && !rival.rest && away(target, rival) < away(target) ? rival : shark;
-    if (!prey.length) striker = undefined;
+    if (!here.length) striker = undefined;
     const strikes = target && (striker === shark || !rival || feast);
     const wide = 1 + 0.16 * (noise(time * 0.07, cx * 0.1 + length, 0) - 0.5);
     let goal: { x: number; y: number } = { x: cx + cos(now + 0.55 * way) * rx * wide, y: cy + sin(now + 0.55 * way) * ry * wide };
@@ -213,7 +218,7 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     shark.far += speed * seconds;
     if (shark.far - path[path.length - 1].far >= STEP) path.push({ x: shark.x, y: shark.y, far: shark.far, pace: shark.pace });
     while (path.length > 2 && shark.far - path[1].far > length * TRAIL) path.shift();
-    if (hunts && !shark.rest) for (const fish of prey) if (fish.age > 0.3 && away(fish) < length * 0.08 + speed * seconds) {
+    if (hunts && !shark.rest) for (const fish of here) if (fish.age > 0.3 && away(fish) < length * 0.08 + speed * seconds) {
       bite(shark, fish);
       break;
     }
@@ -234,6 +239,7 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
     for (const fish of prey) {
       const flying = fish.age < 0;
       fish.age += seconds;
+      if (fish.gone) fish.gone += seconds / LEAVE;
       if (fish.age < 0) continue;
       if (flying) {
         splash(fish);
@@ -243,6 +249,8 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
       dart(fish, seconds, size, hunters, width, height);
     }
     for (const list of [specks, ripples, drops]) for (const thing of list) thing.age += seconds;
+    // 舊的水紋散快一點，不會一直疊上去
+    for (const old of ripples.slice(0, max(0, ripples.length - SPLASHES))) old.age += seconds * 3;
     for (const dot of specks) {
       dot.x += dot.dx * seconds;
       dot.y += dot.dy * seconds;
@@ -250,6 +258,7 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
       dot.dy *= slow;
     }
     const drop = <T>(list: T[], gone: (thing: T) => boolean) => { for (let i = list.length; i--;) if (gone(list[i])) list.splice(i, 1); };
+    drop(prey, ({ gone }) => gone >= 1);
     drop(specks, ({ age, life }) => age > life);
     drop(drops, ({ age }) => age > DRIP);
     drop(ripples, ({ age }) => age > RIPPLE);
@@ -269,13 +278,16 @@ export function startSwim(width: number, height: number, orbits: Orbit[]) {
       scent = { x, y, age: 0, left: swimmers.filter(({ orbit }) => orbit.hunts) };
     },
     toss(x: number, y: number) {
-      if (prey.length > 23) return;
+      // 還沒淡完的加起來也不能太多
+      if (prey.length >= MOST * 2) return;
+      const here = prey.filter(({ gone }) => !gone);
+      if (here.length >= MOST) here[0].gone = 0.01;
       // 看的人坐在畫面中下方：丟到左邊就從右下甩過去，丟到右邊就從左下
       const side = clamp((width / 2 - x) / (width * 0.2), -1, 1);
       const swing = abs(side) > 0.35 ? side : random() < 0.5 ? -0.8 : 0.8;
       const [fromX, fromY] = [x + swing * (210 + 70 * random()) * max(0.62, size), y + 330 * max(0.7, size)];
       // 順著丟過去的方向入水
-      prey.push({ ...newDart(x, y, atan2(y - fromY, x - fromX) + (random() - 0.5) * 0.3, -FLIGHT), fromX, fromY });
+      prey.push({ ...newDart(x, y, atan2(y - fromY, x - fromX) + (random() - 0.5) * 0.3, -FLIGHT), fromX, fromY, gone: 0 });
     },
   };
 
